@@ -35,7 +35,8 @@ xcrun swiftc -sdk "${SDKROOT:-$(xcrun --show-sdk-path)}" -target arm64-apple-mac
   -parse-as-library -application-extension -swift-version 5 -O -module-name SpaceTreeWidgets \
   Widgets/SpaceTreeWidget.swift Sources/SpaceTree/WidgetSnapshot.swift \
   Sources/SpaceTree/WidgetViews.swift Sources/SpaceTree/CategoryStyle.swift \
-  -o "$WIDGET/Contents/MacOS/SpaceTreeWidgets"
+  -Xlinker -e -Xlinker _NSExtensionMain \
+  -o "$WIDGET/Contents/MacOS/SpaceTreeWidgets"   # entry point Xcode uses for app extensions
 cp -R Sources/SpaceTree/Resources/*.lproj "$WIDGET/Contents/Resources/"
 cat > "$WIDGET/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
