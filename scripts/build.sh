@@ -28,6 +28,35 @@ cp -R Sources/SpaceTree/Resources/*.lproj "$APP/Contents/Resources/" 2>/dev/null
 }
 cp build/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
+# Widget extension (WidgetKit). Built with swiftc directly: SwiftPM can't produce .appex bundles.
+WIDGET="$APP/Contents/PlugIns/SpaceTreeWidgets.appex"
+mkdir -p "$WIDGET/Contents/MacOS" "$WIDGET/Contents/Resources"
+xcrun swiftc -sdk "${SDKROOT:-$(xcrun --show-sdk-path)}" -target arm64-apple-macos26.0 \
+  -parse-as-library -application-extension -swift-version 5 -O -module-name SpaceTreeWidgets \
+  Widgets/SpaceTreeWidget.swift Sources/SpaceTree/WidgetSnapshot.swift \
+  Sources/SpaceTree/WidgetViews.swift Sources/SpaceTree/CategoryStyle.swift \
+  -o "$WIDGET/Contents/MacOS/SpaceTreeWidgets"
+cp -R Sources/SpaceTree/Resources/*.lproj "$WIDGET/Contents/Resources/"
+cat > "$WIDGET/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>SpaceTreeWidgets</string>
+  <key>CFBundleDisplayName</key><string>SpaceTree</string>
+  <key>CFBundleIdentifier</key><string>app.spacetree.mac.widgets</string>
+  <key>CFBundleExecutable</key><string>SpaceTreeWidgets</string>
+  <key>CFBundlePackageType</key><string>XPC!</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$BUILD_NUMBER</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>de</string></array>
+  <key>LSMinimumSystemVersion</key><string>26.0</string>
+  <key>NSExtension</key><dict>
+    <key>NSExtensionPointIdentifier</key><string>com.apple.widgetkit-extension</string>
+  </dict>
+</dict></plist>
+PLIST
+
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -57,11 +86,14 @@ if [[ "${SIGN:-auto}" != adhoc && -f "$KC" && -f "$HOME/.config/spacetree/keycha
   security unlock-keychain -p "$(<"$HOME/.config/spacetree/keychain-password")" "$KC"
   ID=$(security find-identity -p codesigning "$KC" | awk '/SpaceTree Self-Signed/ {print $2; exit}')
   codesign --force --options runtime --timestamp=none --keychain "$KC" --sign "$ID" \
+    --entitlements Widgets/Widgets.entitlements "$WIDGET"
+  codesign --force --options runtime --timestamp=none --keychain "$KC" --sign "$ID" \
     --identifier app.spacetree.mac "$APP"
   echo "Signed with SpaceTree Self-Signed"
 else
+  codesign --force --sign - --entitlements Widgets/Widgets.entitlements "$WIDGET"
   codesign --force --sign - --identifier app.spacetree.mac "$APP"
   echo "Signed ad-hoc"
 fi
-codesign --verify --strict "$APP"
+codesign --verify --strict --deep "$APP"
 echo "Built $APP ($VERSION)"

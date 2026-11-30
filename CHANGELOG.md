@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-11-30
+
+### Added
+- **Widget** for the desktop and Notification Center in small, medium and large – one widget with four presets (Overview, Free Space, Largest Items, File Types), chosen in Settings › Widget with a live preview of all sizes.
+- Free space in the widget refreshes on its own every 15 minutes; the analysis part updates after every scan, cache reload, trash or undo.
+
 ## [1.0.0] - 2026-11-30
 
 ### Added

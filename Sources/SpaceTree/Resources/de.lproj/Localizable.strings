@@ -253,3 +253,15 @@
 "“On Disk” shows the space actually used (like Finder). Logical size ignores compression and block sizes." = "„Auf Disk“ zeigt den tatsächlich belegten Speicher (wie Finder). Die logische Größe ignoriert Kompression und Blockgrößen.";
 
 "Move SpaceTree to your Applications folder first and open it from there. macOS doesn’t keep permissions for apps started from Downloads or a disk image." = "Verschiebe SpaceTree zuerst in den Programme-Ordner und öffne es dort. Für Apps, die aus Downloads oder einem Disk-Image gestartet werden, merkt sich macOS keine Berechtigungen.";
+
+"Overview" = "Übersicht";
+"Free Space" = "Freier Speicher";
+"Used" = "Belegt";
+"of %@" = "von %@";
+"free" = "frei";
+"Open SpaceTree and analyze a disk to see what takes up space." = "Öffne SpaceTree und analysiere ein Volume, um zu sehen, was Platz belegt.";
+"Analyzed %@" = "Analysiert %@";
+"Widget" = "Widget";
+"Choose what the SpaceTree widget shows. It updates after every analysis; free space refreshes on its own." = "Wähle, was das SpaceTree-Widget zeigt. Es aktualisiert sich nach jeder Analyse, der freie Speicher sogar von selbst.";
+"To add it: right-click the desktop › Edit Widgets… › search for SpaceTree." = "Hinzufügen: Rechtsklick auf den Schreibtisch › Widgets bearbeiten … › nach SpaceTree suchen.";
+"Free space and what takes it up. Choose the style in SpaceTree › Settings › Widget." = "Freier Speicher und was ihn belegt. Den Stil wählst du in SpaceTree › Einstellungen › Widget.";

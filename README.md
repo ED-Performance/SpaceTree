@@ -21,6 +21,7 @@
 - **Clean up safely:** collect items on the **Collector** shelf, move them to the Trash in one step, undo with ⌘Z. Folders like `DerivedData`, `node_modules` or caches are marked as safe to remove.
 - **Instant reopen:** finished scans are cached locally, so reopening a disk or folder is immediate. Rescans only happen when you ask (⌘R).
 - **Feels at home on macOS 26+:** Liquid Glass, sidebar + inspector layout, Quick Look with Space, drag items to Finder or Mail, keyboard shortcuts everywhere, English and German.
+- **Widget:** one widget for the desktop or Notification Center in three sizes, with four presets – overview, free space, largest items or file types. Pick the preset in Settings › Widget.
 - **Private:** no network access, no telemetry. iCloud files that are only in the cloud are never downloaded by a scan.
 
 <p align="center">
@@ -31,6 +32,10 @@
 <p align="center">
   <img src="docs/screenshots/onboarding.jpg" alt="Welcome screen on first launch" width="440">
   <img src="docs/screenshots/permissions.jpg" alt="Settings: what each permission is used for" width="330">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/widget.jpg" alt="Settings: widget presets with live preview in small, medium and large" width="440">
 </p>
 
 <sub>Screenshots show a generated demo folder.</sub>
@@ -79,6 +84,8 @@ Apps you build yourself are not quarantined, so there is no Gatekeeper prompt.
 | ⌘L / ⇧⌘L | Add to Collector / show Collector |
 | ⌘F | Search |
 | ⌥⌘I | Show or hide the inspector |
+
+**Widget:** right-click the desktop › *Edit Widgets…* › search for **SpaceTree**. The widget reads only `~/Library/Application Support/SpaceTree/widget.json`, a short summary the app writes after each analysis.
 
 ## Privacy
 
