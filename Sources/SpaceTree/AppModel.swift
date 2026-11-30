@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import TipKit
+import WidgetKit
 
 enum ViewMode: String, CaseIterable, Identifiable {
     case tree, treemap, largest, types
@@ -177,6 +178,7 @@ final class AppModel {
                 Node.sorter = ChildSorter(order: self.sortOrder)
                 if let p = focusPath, let n = node.find(path: self.mapped(p)), n !== node { self.focus = n }
                 UserDefaults.standard.set(meta.path, forKey: "lastRoot")
+                self.exportWidget()
                 self.version += 1
             }
         }
@@ -190,7 +192,30 @@ final class AppModel {
         loadCached(meta, focusPath: nil, volume: nil)
     }
 
+    /// Hands a small summary of the current analysis to the widget and asks it to redraw.
+    func exportWidget() {
+        guard let root, !isScanning else { return }
+        let preset = WidgetPreset(rawValue: UserDefaults.standard.string(forKey: "widgetPreset") ?? "") ?? .overview
+        let name = root.name, date = resultDate ?? Date(), total = root.displaySize
+        let top = root.children.sorted { $0.displaySize > $1.displaySize }.prefix(9).map {
+            WidgetSnapshot.Item(name: $0.name, bytes: $0.displaySize, isFolder: $0.isDirectory && !$0.isPackage,
+                                category: Category.of($0).rawValue)
+        }
+        Task.detached(priority: .utility) {
+            let types = AppModel.typeStats(in: root).prefix(8)
+                .map { WidgetSnapshot.TypeShare(category: $0.category.rawValue, bytes: $0.bytes) }
+            var s = WidgetSnapshot()
+            s.preset = preset
+            s.analysisName = name; s.analysisDate = date; s.analysisBytes = total
+            s.top = Array(top); s.types = types
+            s.refreshStartupVolume()
+            s.save()
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+
     private func saveCache() {
+        exportWidget()
         guard ScanCache.isEnabled, let root, !isScanning else { return }
         let meta = ScanCache.Meta(path: root.path, name: root.name, date: resultDate ?? Date(),
                                   volumeURL: rootVolume?.url.path, files: root.fileCount, bytes: root.allocated,

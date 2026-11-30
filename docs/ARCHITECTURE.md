@@ -11,6 +11,8 @@ SpaceTree is a single SwiftPM executable target (SwiftUI + AppKit, macOS 26+). `
 | `TreemapView.swift` | Squarified treemap (Bruls et al.), laid out off the main thread, drawn with `Canvas`. |
 | `TreeTableView.swift`, `ListViews.swift` | Outline table, largest files, search results, file-type donut (Swift Charts). |
 | `ContentView.swift`, `SidebarView.swift`, `InspectorView.swift` | Window layout: `NavigationSplitView` + `.inspector`, volume bar, path bar, collector shelf. |
+| `WidgetSnapshot.swift`, `WidgetViews.swift`, `CategoryStyle.swift` | Shared with the widget extension: the summary file the app writes and the widget's SwiftUI views (also used for the live preview in Settings). |
+| `Widgets/` | WidgetKit extension (`SpaceTreeWidgets.appex`), compiled by `scripts/build.sh` with `swiftc` because SwiftPM can't build app extensions. Sandboxed; may read only `~/Library/Application Support/SpaceTree/`. |
 | `Onboarding.swift`, `Permissions.swift`, `HoverTip.swift` | First-run sheet, TipKit tour, permission overview, hover hints. |
 
 ## Boot volume and firmlinks
