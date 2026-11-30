@@ -19,11 +19,11 @@ Releases are signed with the self-signed identity "SpaceTree Self-Signed". macOS
 
 ```bash
 ./scripts/make-signing-cert.sh        # once, on a new setup
-./scripts/backup-signing-key.sh       # right after: encrypted .p12 + passphrase for your password manager
-./scripts/restore-signing-key.sh backup.p12   # on a new Mac or after losing the keychain
+./scripts/backup-signing-key.sh       # right after: one encrypted file + passphrase for your password manager
+./scripts/restore-signing-key.sh backup.enc   # on a new Mac or after losing the keychain
 ./scripts/release.sh                  # bumps nothing: set VERSION and CHANGELOG first; creates a draft release
 ```
 
-- Keep the `.p12` and its passphrase in different places. Never commit either.
+- Keep the backup file and its passphrase in different places. Never commit either.
 - **Lost the key?** Create a new one; after that update users re-enable SpaceTree once in Full Disk Access (the app shows a banner for it). Mention it in the release notes.
 - **Key leaked?** Stop using it, create a new one, and tell users in the release notes to re-enable Full Disk Access, so the old certificate no longer carries any permission.
