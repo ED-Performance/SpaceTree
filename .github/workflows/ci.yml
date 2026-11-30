@@ -10,7 +10,7 @@ jobs:
   build:
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
       - name: Show toolchain
         run: xcodebuild -version && swift --version
@@ -20,7 +20,7 @@ jobs:
         run: SIGN=adhoc ./scripts/build.sh
       - name: Package
         run: ditto -c -k --keepParent build/SpaceTree.app SpaceTree-ci.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: SpaceTree-${{ github.sha }}
           path: SpaceTree-ci.zip
