@@ -1,0 +1,81 @@
+import Foundation
+import Testing
+@testable import SpaceTree
+
+@Suite struct TreemapTests {
+    @Test func squarifyFillsRectWithoutOverlap() {
+        let rect = CGRect(x: 0, y: 0, width: 400, height: 300)
+        let sizes: [Double] = [50, 25, 12, 8, 3, 1, 0.5, 0.5]
+        let total = sizes.reduce(0, +)
+        let values = sizes.map { $0 / total * Double(rect.width * rect.height) }
+        let rects = TreemapLayout.squarify(values, in: rect)
+        #expect(rects.count == values.count)
+        let area = rects.reduce(0) { $0 + Double($1.width * $1.height) }
+        #expect(abs(area - Double(rect.width * rect.height)) < 1)
+        for (i, a) in rects.enumerated() {
+            #expect(rect.insetBy(dx: -0.01, dy: -0.01).contains(a))
+            for b in rects[(i + 1)...] { #expect(a.intersection(b).width * a.intersection(b).height < 0.01) }
+        }
+    }
+}
+
+@Suite struct NodeTests {
+    private func tree() -> (Node, Node, Node) {
+        let root = Node(name: "root", parent: nil, isDirectory: true, rootPath: "/tmp/x")
+        let dir = Node(name: "dir", parent: root, isDirectory: true)
+        let file = Node(name: "a.bin", parent: dir, isDirectory: false)
+        file.allocated = 4096; file.logical = 4000; file.fileCount = 1
+        dir.children = [file]; dir.allocated = 4096; dir.logical = 4000; dir.fileCount = 1
+        root.children = [dir]; root.allocated = 4096; root.logical = 4000; root.fileCount = 1; root.dirCount = 1
+        return (root, dir, file)
+    }
+
+    @Test func detachAndAttachKeepTotalsConsistent() {
+        let (root, dir, file) = tree()
+        file.detach()
+        #expect(root.allocated == 0 && dir.fileCount == 0 && root.fileCount == 0)
+        #expect(file.path == "/tmp/x/dir/a.bin")          // detached nodes keep absolute paths
+        file.attach(to: dir)
+        #expect(root.allocated == 4096 && root.fileCount == 1 && file.path == "/tmp/x/dir/a.bin")
+    }
+
+    @Test func cacheRoundTripIsLossless() throws {
+        let (root, _, _) = tree()
+        let meta = ScanCache.Meta(path: "/tmp/x", name: "root", date: Date(), volumeURL: nil,
+                                  files: 1, bytes: 4096, denied: 0, duration: 1)
+        let back = try #require(ScanCache.parse(Data(ScanCache.serialize(root)), meta: meta))
+        #expect(back.allocated == 4096 && back.logical == 4000 && back.fileCount == 1 && back.dirCount == 1)
+        #expect(back.children.first?.children.first?.name == "a.bin")
+        // Corrupt input must be rejected, not crash.
+        var bad = ScanCache.serialize(root); bad.removeLast(3)
+        #expect(ScanCache.parse(Data(bad), meta: meta) == nil)
+    }
+}
+
+@Suite struct ScannerTests {
+    @Test func scanCountsFilesAndHardlinksOnce() throws {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.appendingPathComponent("spacetree-test-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: base) }
+        try fm.createDirectory(at: base.appendingPathComponent("sub/deep"), withIntermediateDirectories: true)
+        let blob = Data(repeating: 7, count: 100_000)
+        try blob.write(to: base.appendingPathComponent("one.bin"))
+        try blob.write(to: base.appendingPathComponent("sub/two.bin"))
+        try blob.write(to: base.appendingPathComponent("sub/deep/three.bin"))
+        try fm.linkItem(at: base.appendingPathComponent("one.bin"), to: base.appendingPathComponent("sub/link.bin"))
+
+        let s = Scanner()
+        let (root, subdirs) = s.begin(path: base.path, displayName: "t", options: .init())
+        for (child, path) in subdirs {
+            s.scanSubtree(child, path: path)
+            root.children.append(child)
+            root.logical += child.logical; root.fileCount += child.fileCount; root.dirCount += child.dirCount + 1
+        }
+        #expect(root.fileCount == 4)                              // 3 files + 1 hardlink entry
+        #expect(root.dirCount == 2)
+        // The hardlinked bytes count once: 3 × 100 000 across all file nodes.
+        func fileBytes(_ n: Node) -> Int64 { n.isDirectory ? n.children.reduce(0) { $0 + fileBytes($1) } : n.logical }
+        let total = fileBytes(root)
+        #expect(total == 300_000)
+    }
+}

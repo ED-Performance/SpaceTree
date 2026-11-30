@@ -1,0 +1,67 @@
+#!/bin/zsh
+# Builds build/SpaceTree.app (release). No Xcode required.
+#   SIGN=adhoc ./scripts/build.sh   force ad-hoc signing (CI, contributors)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+VERSION=$(<VERSION)
+BUILD_NUMBER=$(git rev-list --count HEAD 2>/dev/null || echo 1)
+
+# SDK: releases are pinned to macOS 26.x (Liquid Glass behaviour depends on the linked SDK).
+# The Command Line Tools' SDK 27 also lacks the SwiftUI macro plugin. Without a 26.x SDK
+# (e.g. CI with Xcode) the default SDK is used.
+SDK=$(ls -d /Library/Developer/CommandLineTools/SDKs/MacOSX26.*.sdk 2>/dev/null | sort -V | tail -1 || true)
+[[ -n "$SDK" ]] && export SDKROOT="$SDK"
+
+swift build -c release --arch arm64
+APP=build/SpaceTree.app
+rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp .build/release/SpaceTree "$APP/Contents/MacOS/SpaceTree"
+cp -R Sources/SpaceTree/Resources/*.lproj "$APP/Contents/Resources/" 2>/dev/null || true
+
+[[ -f build/AppIcon.icns ]] || {
+  T=$(mktemp -d); swift scripts/make_icon.swift "$T/icon.png"; mkdir "$T/AppIcon.iconset"
+  for s in 16 32 128 256 512; do
+    sips -z $s $s "$T/icon.png" --out "$T/AppIcon.iconset/icon_${s}x${s}.png" >/dev/null
+    sips -z $((s*2)) $((s*2)) "$T/icon.png" --out "$T/AppIcon.iconset/icon_${s}x${s}@2x.png" >/dev/null
+  done
+  iconutil -c icns "$T/AppIcon.iconset" -o build/AppIcon.icns
+}
+cp build/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+
+cat > "$APP/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleName</key><string>SpaceTree</string>
+  <key>CFBundleDisplayName</key><string>SpaceTree</string>
+  <key>CFBundleIdentifier</key><string>app.spacetree.mac</string>
+  <key>CFBundleExecutable</key><string>SpaceTree</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleVersion</key><string>$BUILD_NUMBER</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>de</string></array>
+  <key>LSMinimumSystemVersion</key><string>26.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>NSHumanReadableCopyright</key><string>MIT License</string>
+</dict></plist>
+PLIST
+
+# Signing: the self-signed identity from make-signing-cert.sh keeps privacy permissions stable
+# across updates; without it (CI, contributors) fall back to ad-hoc.
+KC="$HOME/Library/Keychains/spacetree-signing.keychain-db"
+if [[ "${SIGN:-auto}" != adhoc && -f "$KC" && -f "$HOME/.config/spacetree/keychain-password" ]]; then
+  security unlock-keychain -p "$(<"$HOME/.config/spacetree/keychain-password")" "$KC"
+  ID=$(security find-identity -p codesigning "$KC" | awk '/SpaceTree Self-Signed/ {print $2; exit}')
+  codesign --force --options runtime --timestamp=none --keychain "$KC" --sign "$ID" \
+    --identifier app.spacetree.mac "$APP"
+  echo "Signed with SpaceTree Self-Signed"
+else
+  codesign --force --sign - --identifier app.spacetree.mac "$APP"
+  echo "Signed ad-hoc"
+fi
+codesign --verify --strict "$APP"
+echo "Built $APP ($VERSION)"
