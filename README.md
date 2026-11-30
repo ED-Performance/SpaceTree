@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/tree.jpg" alt="SpaceTree showing a disk as a sortable tree" width="900">
+  <img src="docs/screenshots/tree.jpg" alt="Tree view with share bars, inspector and the Collector shelf" width="900">
 </p>
 
 ## Features
@@ -24,9 +24,16 @@
 - **Private:** no network access, no telemetry. iCloud files that are only in the cloud are never downloaded by a scan.
 
 <p align="center">
-  <img src="docs/screenshots/treemap.jpg" alt="Treemap view" width="440">
-  <img src="docs/screenshots/types.jpg" alt="File types view" width="440">
+  <img src="docs/screenshots/treemap.jpg" alt="Treemap: every file as a rectangle, coloured by type" width="440">
+  <img src="docs/screenshots/types.jpg" alt="File types: donut chart and breakdown by category" width="440">
 </p>
+
+<p align="center">
+  <img src="docs/screenshots/onboarding.jpg" alt="Welcome screen on first launch" width="440">
+  <img src="docs/screenshots/permissions.jpg" alt="Settings: what each permission is used for" width="330">
+</p>
+
+<sub>Screenshots show a generated demo folder.</sub>
 
 ## Install
 
