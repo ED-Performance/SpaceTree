@@ -543,6 +543,8 @@ final class AppModel {
                 guard let self, self.scanner === s else { return }
                 self.root = root
                 self.focus = root
+                // A whole volume opened as a folder (Finder, drop, --scan): recognize it as that volume.
+                if self.rootVolume == nil { self.rootVolume = self.volumes.first { $0.scanPath == root.path } }
                 self.version += 1
             }
             // Biggest-first is unknown up front; scan concurrently, attach as each finishes.
