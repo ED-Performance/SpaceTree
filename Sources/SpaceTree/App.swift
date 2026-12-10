@@ -83,8 +83,10 @@ struct AppCommands: Commands {
             Button("Move to Trash") {
                 if isEditingText {
                     NSApp.sendAction(#selector(NSResponder.deleteToBeginningOfLine(_:)), to: nil, from: nil)
-                } else {
+                } else if model.mainWindowIsKey && model.mode != .types && !model.selection.isEmpty {
                     model.requestTrash(Array(model.selection))
+                } else {
+                    NSSound.beep()   // never act on a selection the user can't see
                 }
             }
             .keyboardShortcut(.delete)

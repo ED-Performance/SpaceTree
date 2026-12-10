@@ -15,6 +15,8 @@ enum ScanCache {
         var bytes: Int64
         var denied: Int
         var duration: TimeInterval
+        var hadFullDiskAccess: Bool? = nil
+        var volumeUUID: String? = nil
     }
 
     private static let magic: [UInt8] = Array("STC1".utf8)
@@ -62,6 +64,28 @@ enum ScanCache {
         return urls.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
     }
 
+    /// Drops one cached analysis (e.g. its folder no longer exists).
+    static func remove(_ meta: Meta) {
+        let f = files(for: meta.path)
+        try? FileManager.default.removeItem(at: f.data)
+        try? FileManager.default.removeItem(at: f.meta)
+    }
+
+    /// Cached analyses whose folder is gone are useless and misleading: forget them.
+    static func pruneMissing() {
+        for m in allMetas() where !FileManager.default.fileExists(atPath: m.path) {
+            // An unplugged external drive is not a deleted folder: keep its analysis.
+            let parts = m.path.split(separator: "/")
+            if parts.first == "Volumes", parts.count > 1, !FileManager.default.fileExists(atPath: "/Volumes/\(parts[1])") { continue }
+            remove(m)
+        }
+    }
+
+    /// Identifies the physical volume, so a different USB stick also called "Untitled" isn't confused.
+    static func volumeUUID(of path: String) -> String? {
+        try? URL(fileURLWithPath: path).resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString
+    }
+
     static func clear() {
         try? FileManager.default.removeItem(at: directory)
     }
@@ -73,20 +97,22 @@ enum ScanCache {
         var out: [UInt8] = magic
         out.reserveCapacity(1 << 20)
         func put<T>(_ v: T) { withUnsafeBytes(of: v) { out.append(contentsOf: $0) } }
-        func write(_ n: Node) {
+        // Iterative pre-order (same byte layout as before): deep trees can't overflow the stack.
+        var stack = [root]
+        while let n = stack.popLast() {
             let name = Array(n.name.utf8.prefix(Int(UInt16.max)))
             put(UInt16(name.count).littleEndian); out.append(contentsOf: name)
             var flags: UInt8 = 0
             if n.isDirectory { flags |= 1 }
             if n.isPackage { flags |= 2 }
             if n.accessDenied { flags |= 4 }
+            if n.isHardlink { flags |= 8 }
             out.append(flags)
             put(n.allocated.littleEndian); put(n.logical.littleEndian)
             put(n.modified.timeIntervalSince1970.bitPattern.littleEndian)
             put(UInt32(n.children.count).littleEndian)
-            for c in n.children { write(c) }
+            stack.append(contentsOf: n.children.reversed())
         }
-        write(root)
         return out
     }
 
@@ -130,10 +156,8 @@ enum ScanCache {
                 i += MemoryLayout<T>.size
                 return T(littleEndian: v)
             }
-            var depth = 0
-            func read(parent: Node?) -> Node? {
-                depth += 1; defer { depth -= 1 }
-                guard depth < 4096 else { ok = false; return nil }   // corrupt file: bail out
+            /// One node's header; children follow in pre-order.
+            func readNode(parent: Node?) -> (Node, Int)? {
                 let len = Int(get(UInt16.self))
                 guard ok, i + len <= buf.count else { ok = false; return nil }
                 let name = String(decoding: UnsafeRawBufferPointer(rebasing: buf[i..<i + len]), as: UTF8.self)
@@ -142,23 +166,35 @@ enum ScanCache {
                 let n = Node(name: parent == nil ? meta.name : name, parent: parent, isDirectory: flags & 1 != 0,
                              isPackage: flags & 2 != 0, rootPath: parent == nil ? meta.path : nil)
                 n.accessDenied = flags & 4 != 0
+                n.isHardlink = flags & 8 != 0
                 n.allocated = get(Int64.self)
                 n.logical = get(Int64.self)
-                n.modified = Date(timeIntervalSince1970: Double(bitPattern: get(UInt64.self)))
+                let t = Double(bitPattern: get(UInt64.self))
+                n.modified = t.isFinite ? Date(timeIntervalSince1970: t) : .distantPast
                 let count = Int(get(UInt32.self))
                 // Every child needs at least 31 bytes, so a larger count can only be corruption.
-                guard ok, count <= (buf.count - i) / 31 else { ok = false; return nil }
+                guard ok, n.allocated >= 0, n.logical >= 0, count <= (buf.count - i) / 31 else { ok = false; return nil }
                 if !n.isDirectory { n.fileCount = 1 }
                 n.children.reserveCapacity(count)
-                for _ in 0..<count {
-                    guard let c = read(parent: n) else { return nil }
-                    n.children.append(c)
-                    n.fileCount += c.fileCount
-                    n.dirCount += c.dirCount + (c.isDirectory ? 1 : 0)
-                }
-                return n
+                return (n, count)
             }
-            let root = read(parent: nil)
+            // Iterative rebuild: a stack of (node, children still to read).
+            guard let (root, rootCount) = readNode(parent: nil) else { return nil }
+            var stack: [(Node, Int)] = [(root, rootCount)]
+            while var (n, left) = stack.popLast() {
+                if left == 0 {
+                    if let p = stack.last?.0 {          // finished: fold totals into the parent
+                        p.fileCount += n.fileCount
+                        p.dirCount += n.dirCount + (n.isDirectory ? 1 : 0)
+                    }
+                    continue
+                }
+                left -= 1
+                stack.append((n, left))
+                guard let (c, cc) = readNode(parent: n) else { return nil }
+                n.children.append(c)
+                stack.append((c, cc))
+            }
             return ok && i == buf.count ? root : nil
         }
     }

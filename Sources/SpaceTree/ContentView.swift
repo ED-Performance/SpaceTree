@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.controlActiveState) private var activeState
     @AppStorage("onboarded") private var onboarded = false
 
     var body: some View {
@@ -27,6 +28,7 @@ struct ContentView: View {
             return true
         }
         .quickLookPreview($model.quickLookURL)
+        .onChange(of: activeState, initial: true) { _, st in model.mainWindowIsKey = st == .key }
         .sheet(isPresented: Binding(get: { !onboarded && !CommandLine.arguments.contains("--scan") },
                                     set: { if !$0 { onboarded = true } })) {
             OnboardingView().environment(model).interactiveDismissDisabled()
@@ -35,7 +37,7 @@ struct ContentView: View {
                                                              set: { if !$0 { model.pendingTrash = [] } })) {
             Button("Move to Trash", role: .destructive) { model.trash(model.pendingTrash) }
         } message: {
-            Text("You can undo this with ⌘Z.")
+            Text(model.pendingTrashNote ?? String(localized: "You can undo this with ⌘Z."))
         }
         .alert("Error", isPresented: Binding(get: { model.trashError != nil }, set: { if !$0 { model.trashError = nil } })) {
             Button("OK") {}
@@ -65,7 +67,7 @@ struct DetailView: View {
                     content(focus)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .safeAreaInset(edge: .bottom) {
-                            if !model.collected.isEmpty { ShelfBar().padding(12) }
+                            if !model.collectedNodes.isEmpty { ShelfBar().padding(12) }
                         }
                         .animation(.smooth, value: model.collected.isEmpty)
                     Divider()
@@ -113,9 +115,14 @@ struct DetailView: View {
         }
         if model.isLoadingCache { return String(localized: "Loading saved analysis…") }
         guard let f = model.focus else { return "" }
-        var s = String(localized: "\(Fmt.bytes(f.displaySize)) · \(Fmt.count(f.itemCount)) items")
-        if let d = model.resultDate {
-            s += " · " + (Date().timeIntervalSince(d) < 60 ? String(localized: "just analyzed")
+        var s = f.itemCount == 1 ? String(localized: "\(Fmt.bytes(f.displaySize)) · 1 item")
+            : String(localized: "\(Fmt.bytes(f.displaySize)) · \(Fmt.count(f.itemCount)) items")
+        if !model.isScanning && !model.resultIsComplete && model.root != nil {
+            return s + " · " + String(localized: "incomplete")
+        }
+        if let raw = model.resultDate {
+            let now = model.clock, d = min(raw, now)        // never "in 3 hours" after a clock change
+            s += " · " + (now.timeIntervalSince(d) < 60 ? String(localized: "just analyzed")
                 : String(localized: "analyzed \(d.formatted(.relative(presentation: .named)))"))
         }
         return s
@@ -323,7 +330,17 @@ struct AccessBanner: View {
     @Environment(AppModel.self) private var model
     let count: Int
     var body: some View {
-        if model.hasFullDiskAccess { granted } else { missing }
+        if !model.hasFullDiskAccess { missing }
+        else if !model.scanHadFullDiskAccess { granted }
+        else { protectedBySystem }
+    }
+
+    /// Scanned with Full Disk Access and still denied: macOS protects these (SIP). No action helps.
+    private var protectedBySystem: some View {
+        Label(String(localized: "\(Fmt.count(count)) system folders are protected by macOS and can’t be read by any app."),
+              systemImage: "lock.shield")
+            .font(.caption).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Access was granted after this scan ran: offer the rescan right here.
@@ -347,7 +364,8 @@ struct AccessBanner: View {
         HStack(spacing: 10) {
             Image(systemName: "lock.shield").font(.title3).foregroundStyle(.orange)
             VStack(alignment: .leading, spacing: 1) {
-                Text("\(Fmt.count(count)) folders couldn’t be read").font(.callout.weight(.semibold))
+                Text(count == 1 ? String(localized: "1 folder couldn’t be read") : String(localized: "\(Fmt.count(count)) folders couldn’t be read"))
+                    .font(.callout.weight(.semibold))
                 Text("With Full Disk Access, SpaceTree sees everything — including Mail, Photos and other apps’ system data.")
                     .font(.caption).foregroundStyle(.secondary)
             }

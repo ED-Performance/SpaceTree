@@ -13,6 +13,8 @@ final class Scanner: @unchecked Sendable {
     let files = Atomic<Int>(0)
     let bytes = Atomic<Int64>(0)
     let denied = Atomic<Int>(0)
+    /// Read errors other than "no permission" (ejected disk, dropped share, I/O error): result is incomplete.
+    let failures = Atomic<Int>(0)
     private let cancelled = Atomic<Bool>(false)
     private let lock = NSLock()
     private var _currentPath = ""
@@ -53,6 +55,23 @@ final class Scanner: @unchecked Sendable {
 
     /// Reads the top level of `path`. Returns the root (with its files already counted) and the
     /// subdirectories, which are *not* yet attached to the root. Call `scanSubtree` for each.
+    /// Opens a directory for listing. Paths longer than PATH_MAX (deep trees, long names) can't be
+    /// opened in one go, so they are walked component by component with openat. errno is kept on failure.
+    static func openDirectory(_ path: String) -> Int32 {
+        let flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+        let fd = open(path, flags)
+        guard fd < 0, errno == ENAMETOOLONG, path.hasPrefix("/") else { return fd }
+        var cur = open("/", flags)
+        for comp in path.split(separator: "/") where cur >= 0 {
+            let next = openat(cur, String(comp), flags)
+            let err = errno
+            close(cur)
+            cur = next
+            if cur < 0 { errno = err }
+        }
+        return cur
+    }
+
     func begin(path rawPath: String, displayName: String, options: Options) -> (Node, [(Node, String)]) {
         self.options = options
         var path = rawPath.count > 1 && rawPath.hasSuffix("/") ? String(rawPath.dropLast()) : rawPath
@@ -60,7 +79,10 @@ final class Scanner: @unchecked Sendable {
         if path == "/" && FileManager.default.fileExists(atPath: "/System/Volumes/Data") { path = "/System/Volumes/Data" }
         let root = Node(name: displayName, parent: nil, isDirectory: true, rootPath: path)
         var st = stat()
-        guard lstat(path, &st) == 0 else { root.accessDenied = true; return (root, []) }
+        guard lstat(path, &st) == 0 else {
+            if errno == EACCES || errno == EPERM { root.accessDenied = true }
+            return (root, [])
+        }
         allowedDevs = [st.st_dev]
         // Firmlinks: from "/" the Data volume would be counted twice.
         excluded = ["/System/Volumes", "/Volumes", "/dev"]
@@ -72,7 +94,7 @@ final class Scanner: @unchecked Sendable {
         let buf = UnsafeMutableRawPointer.allocate(byteCount: Scanner.bufferSize, alignment: 16)
         defer { buf.deallocate() }
         var subdirs: [(Node, String)] = []
-        let fd = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        let fd = Scanner.openDirectory(path)
         if fd < 0 {
             if errno == EACCES || errno == EPERM { root.accessDenied = true; denied.add(1, ordering: .relaxed) }
         } else {
@@ -133,11 +155,13 @@ final class Scanner: @unchecked Sendable {
 
     private func process(_ job: DirJob, buf: UnsafeMutableRawPointer) {
         if !isCancelled {
-            let fd = open(job.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            let fd = Scanner.openDirectory(job.path)
             if fd < 0 {
                 if errno == EACCES || errno == EPERM {
                     job.node.accessDenied = true
                     denied.add(1, ordering: .relaxed)
+                } else if errno != ENOENT && errno != ENOTDIR {
+                    failures.add(1, ordering: .relaxed)    // vanished folders are normal; I/O errors are not
                 }
             } else {
                 var st = stat()
@@ -237,6 +261,7 @@ final class Scanner: @unchecked Sendable {
             child.allocated = alloc
             child.logical = logical
             child.fileCount = 1
+            child.isHardlink = hardlinked
             child.modified = Date(timespec: mtime)
             node.children.append(child)
             localFiles += 1
@@ -261,7 +286,11 @@ final class Scanner: @unchecked Sendable {
         let bufEnd = UnsafeRawPointer(buf) + Scanner.bufferSize
         outer: while !isCancelled {
             let count = getattrlistbulk(fd, &al, buf, Scanner.bufferSize, 0)
-            if count < 0 { if errno == EINTR { continue }; break }
+            if count < 0 {
+                if errno == EINTR { continue }
+                if errno != ENOENT { failures.add(1, ordering: .relaxed) }
+                break
+            }
             if count == 0 { break }
             var entry = UnsafeRawPointer(buf)
             for _ in 0..<Int(count) {

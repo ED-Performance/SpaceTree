@@ -39,6 +39,7 @@ struct WidgetSnapshot: Codable, Sendable {
     var analysisBytes: Int64 = 0
     var top: [Item] = []
     var types: [TypeShare] = []
+    var binaryUnits: Bool? = nil
 
     /// Real home folder, also inside the widget's sandbox (where NSHomeDirectory() is the container).
     static var realHome: String {

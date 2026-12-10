@@ -17,6 +17,8 @@ final class Node: Identifiable, Hashable, @unchecked Sendable {
     var dirCount: Int = 0
     var modified: Date = .distantPast
     var accessDenied = false
+    /// A file with more than one hard link (sizes are counted once, on the first link seen).
+    var isHardlink = false
     var dominantCache: Category?
 
     /// Root node keeps its absolute path; others derive it from the parent chain.
@@ -47,7 +49,8 @@ final class Node: Identifiable, Hashable, @unchecked Sendable {
     /// Size in the user's chosen mode (used by table columns and sorting).
     var displaySize: Int64 { Node.mode == .allocated ? allocated : logical }
     var share: Double {
-        guard let p = parent, p.displaySize > 0 else { return 1 }
+        guard let p = parent else { return 1 }
+        guard p.displaySize > 0 else { return 0 }   // empty parent: no meaningful share
         return Double(displaySize) / Double(p.displaySize)
     }
     var itemCount: Int { fileCount + dirCount }
@@ -73,10 +76,19 @@ final class Node: Identifiable, Hashable, @unchecked Sendable {
         return false
     }
 
-    /// Sort children by size descending recursively (default order after a scan).
-    func sortBySize() {
-        children.sort { $0.allocated > $1.allocated }
-        for c in children where c.isDirectory { c.sortBySize() }
+    /// Iterative depth-first walk over all descendants (deep trees must not overflow thread stacks).
+    /// `body` gets each child with the state inherited from its parent and says whether to descend.
+    func walk<State>(_ initial: State, _ body: (Node, State) -> (descend: Bool, state: State)) {
+        var stack: [(Node, State)] = [(self, initial)]
+        while let (n, st) = stack.popLast() {
+            if Task.isCancelled { return }
+            var next: [(Node, State)] = []
+            for c in n.children {
+                let r = body(c, st)
+                if r.descend { next.append((c, r.state)) }
+            }
+            stack.append(contentsOf: next.reversed())   // keep size order (largest first)
+        }
     }
 
     /// Serialises background walks (largest files, types, search) against trash/undo mutations.
@@ -85,6 +97,15 @@ final class Node: Identifiable, Hashable, @unchecked Sendable {
     private func invalidateAncestors() {
         var a: Node? = parent
         while let n = a { n.dominantCache = nil; a = n.parent }
+    }
+
+    /// Frees a tree without deep recursive deinit chains.
+    static func releaseIteratively(_ root: Node) {
+        var stack = [root]
+        while let n = stack.popLast() {
+            stack.append(contentsOf: n.children)
+            n.children = []
+        }
     }
 
     /// Re-insert a previously detached node (undo of "move to trash").

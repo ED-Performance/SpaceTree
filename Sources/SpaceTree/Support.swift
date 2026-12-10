@@ -61,15 +61,13 @@ extension Category {
         if let c = n.dominantCache { return c }
         var bytes: [Category: Int64] = [:]
         var budget = 20_000   // children are size-sorted, so the sample covers most bytes
-        func walk(_ x: Node, _ cache: Bool) {
-            for c in x.children {
-                budget -= 1
-                if budget < 0 { return }
-                if c.isDirectory && !c.isPackage { walk(c, cache || isCacheName(c.name)) }
-                else { bytes[of(c, inCache: cache), default: 0] += c.displaySize }
-            }
+        n.walk(isCacheName(n.name) || isCacheDir(n.parent)) { c, cache in
+            budget -= 1
+            if budget < 0 { return (false, cache) }
+            if c.isDirectory && !c.isPackage { return (true, cache || isCacheName(c.name)) }
+            bytes[of(c, inCache: cache), default: 0] += c.displaySize
+            return (false, cache)
         }
-        walk(n, isCacheName(n.name) || isCacheDir(n.parent))
         let c = bytes.max { $0.value < $1.value }?.key ?? .other
         n.dominantCache = c
         return c

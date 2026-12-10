@@ -1,0 +1,172 @@
+import Foundation
+import Testing
+@testable import SpaceTree
+
+/// Hostile file systems: everything here must scan without crashing and with honest totals.
+@Suite struct ChaosTests {
+    private func scan(_ path: String) -> (Node, SpaceTree.Scanner) {
+        let s = SpaceTree.Scanner()
+        let (root, subdirs) = s.begin(path: path, displayName: "t", options: .init())
+        for (child, p) in subdirs {
+            s.scanSubtree(child, path: p)
+            root.children.append(child)
+            root.allocated += child.allocated; root.logical += child.logical
+            root.fileCount += child.fileCount; root.dirCount += child.dirCount + 1
+        }
+        return (root, s)
+    }
+
+    private func tempDir() throws -> URL {
+        let u = FileManager.default.temporaryDirectory.appendingPathComponent("spacetree-chaos-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        return u
+    }
+
+    private func cleanup(_ u: URL) {
+        // Locked folders must be unlocked before they can be removed.
+        if let e = FileManager.default.enumerator(atPath: u.path) {
+            for case let p as String in e { chmod(u.appendingPathComponent(p).path, 0o755) }
+        }
+        _ = try? FileManager.default.removeItem(at: u)
+    }
+
+    @Test func weirdNamesAreScannedAndCounted() throws {
+        let base = try tempDir(); defer { cleanup(base) }
+        let names = ["emoji 🚀🌲", "new\nline", "-dash", "tab\tname", " leading", "trailing ", "café",
+                     "cafe\u{301}", String(repeating: "ü", count: 127), "日本語のファイル", "\u{202E}gpj.exe"]
+        for n in names { try Data(repeating: 1, count: 1000).write(to: base.appendingPathComponent(n)) }
+        // APFS treats "café" and "cafe\u{301}" as one name, so compare with what is really on disk.
+        let onDisk = try FileManager.default.contentsOfDirectory(atPath: base.path)
+        let (root, _) = scan(base.path)
+        #expect(root.fileCount == onDisk.count)
+        #expect(Set(root.children.map(\.name)) == Set(onDisk))
+        #expect(root.logical == Int64(onDisk.count * 1000) + root.logicalOwnDirSize)
+    }
+
+    @Test func symlinkLoopsAndSpecialFilesDontHang() throws {
+        let base = try tempDir(); defer { cleanup(base) }
+        let fm = FileManager.default
+        try fm.createDirectory(at: base.appendingPathComponent("d"), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(atPath: base.appendingPathComponent("loopA").path, withDestinationPath: "loopB")
+        try fm.createSymbolicLink(atPath: base.appendingPathComponent("loopB").path, withDestinationPath: "loopA")
+        try fm.createSymbolicLink(atPath: base.appendingPathComponent("toRoot").path, withDestinationPath: "/")
+        try fm.createSymbolicLink(atPath: base.appendingPathComponent("d/up").path, withDestinationPath: "..")
+        #expect(mkfifo(base.appendingPathComponent("pipe").path, 0o644) == 0)
+        let (root, _) = scan(base.path)
+        // Links and the pipe are entries of their own, never followed.
+        #expect(root.dirCount == 1)
+        #expect(root.fileCount == 5)
+        #expect(root.logical < 10_000)
+    }
+
+    @Test func lockedFolderIsReportedNotFatal() throws {
+        let base = try tempDir(); defer { cleanup(base) }
+        let locked = base.appendingPathComponent("locked")
+        try FileManager.default.createDirectory(at: locked.appendingPathComponent("inner"), withIntermediateDirectories: true)
+        try Data(count: 5000).write(to: locked.appendingPathComponent("secret.bin"))
+        chmod(locked.path, 0)
+        let (root, s) = scan(base.path)
+        let node = try #require(root.children.first { $0.name == "locked" })
+        #expect(node.accessDenied)
+        #expect(s.denied.load(ordering: .relaxed) == 1)
+    }
+
+    @Test func pathsLongerThanPathMaxAreNotSilentlyDropped() throws {
+        let base = try tempDir(); defer { cleanup(base) }
+        // Build ~40 × 40 bytes deep with *at() calls: plain paths would exceed PATH_MAX (1024).
+        var fd = open(base.path, O_RDONLY | O_DIRECTORY)
+        let seg = String(repeating: "x", count: 39)
+        for _ in 0..<40 {
+            #expect(mkdirat(fd, seg, 0o755) == 0)
+            let next = openat(fd, seg, O_RDONLY | O_DIRECTORY)
+            close(fd); fd = next
+        }
+        let f = openat(fd, "deep.bin", O_CREAT | O_WRONLY, 0o644)
+        _ = Data(count: 4096).withUnsafeBytes { write(f, $0.baseAddress, 4096) }
+        close(f); close(fd)
+        let (root, s) = scan(base.path)
+        #expect(root.fileCount == 1)
+        #expect(root.dirCount == 40)
+        #expect(s.denied.load(ordering: .relaxed) == 0)
+    }
+
+    @Test func folderVanishingDuringScanIsHarmless() throws {
+        let base = try tempDir(); defer { cleanup(base) }
+        for i in 0..<200 {
+            let d = base.appendingPathComponent("d\(i)/sub")
+            try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+            try Data(count: 100).write(to: d.appendingPathComponent("f"))
+        }
+        let s = SpaceTree.Scanner()
+        let (root, subdirs) = s.begin(path: base.path, displayName: "t", options: .init())
+        for i in stride(from: 0, to: 200, by: 2) { try? FileManager.default.removeItem(at: base.appendingPathComponent("d\(i)")) }
+        for (child, p) in subdirs { s.scanSubtree(child, path: p); root.children.append(child) }
+        #expect(s.denied.load(ordering: .relaxed) == 0)   // vanished folders are not "no access"
+    }
+}
+
+private extension Node {
+    /// Logical size of the folder entry itself (directories report a small st_size).
+    var logicalOwnDirSize: Int64 { logical - children.reduce(0) { $0 + $1.logical } }
+}
+
+@Suite struct TrashSafetyTests {
+    let home = "/Users/tester"
+    let app = "/Users/tester/Applications/SpaceTree.app"
+    func p(_ s: String) -> Bool { AppModel.isProtected(s, home: home, appPath: app) }
+
+    @Test func systemAndAccountFoldersAreProtected() {
+        for s in ["/", "/Applications", "/System", "/Library", "/Users", "/private", "/usr",
+                  "/System/Volumes/Data/Users", "/System/Volumes/Data/Applications", "/Users/tester",
+                  "/Users/tester/Library", "/Users/tester/Documents", "/Users/tester/Downloads/",
+                  "/Users/tester/.Trash", "/Users/tester/Applications", "/System/Volumes/Data",
+                  "/Users/tester/Library/Mobile Documents", "/Users/tester/Library/Keychains",
+                  "/Users/tester/Library/Containers", "/private/var/folders/xy/abc", "/private/tmp/x"] {
+            #expect(p(s), "\(s) must be protected")
+        }
+    }
+
+    @Test func ordinaryItemsAreNot() {
+        for s in ["/Users/tester/Downloads/big.dmg", "/Users/tester/Library/Caches", "/Users/tester/Projects",
+                  "/Applications/Some.app", "/Users/tester/Library/Developer/Xcode/DerivedData",
+                  "/System/Volumes/Data/Users/tester/Movies/clip.mov", "/Volumes/External/Backup"] {
+            #expect(!p(s), "\(s) should be trashable")
+        }
+    }
+}
+
+@Suite struct DeepTreeTests {
+    /// 20 000 nested folders on a thread with the 512 KB stack that background tasks get.
+    @Test func deepChainsDontOverflowTheStack() {
+        var ok = false
+        let done = DispatchSemaphore(value: 0)
+        let t = Thread {
+            let root = Node(name: "r", parent: nil, isDirectory: true, rootPath: "/tmp/r")
+            var cur = root
+            for i in 0..<20_000 {
+                let c = Node(name: "d\(i)", parent: cur, isDirectory: true)
+                cur.children = [c]; cur = c
+            }
+            let f = Node(name: "deep.bin", parent: cur, isDirectory: false)
+            f.allocated = 4096; f.logical = 4000; f.fileCount = 1
+            cur.children = [f]
+            let raw = ScanCache.serialize(root)
+            let meta = ScanCache.Meta(path: "/tmp/r", name: "r", date: Date(), volumeURL: nil,
+                                      files: 1, bytes: 4096, denied: 0, duration: 0)
+            let back = ScanCache.parse(Data(raw), meta: meta)
+            let types = AppModel.typeStats(in: root)
+            let largest = AppModel.largestFiles(in: root)
+            let hits = AppModel.search("deep", in: root)
+            _ = Category.dominant(root)
+            ok = back?.fileCount == 1 && back?.dirCount == 20_000 && types.count == 1
+                && largest.first?.name == "deep.bin" && hits.count == 1
+            Node.releaseIteratively(root)
+            if let back { Node.releaseIteratively(back) }
+            done.signal()
+        }
+        t.stackSize = 512 * 1024
+        t.start()
+        done.wait()
+        #expect(ok)
+    }
+}

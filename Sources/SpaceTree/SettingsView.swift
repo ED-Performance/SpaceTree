@@ -40,7 +40,7 @@ struct GeneralSettings: View {
                 LabeledContent("Saved Analyses") {
                     HStack {
                         Text(Fmt.bytes(cacheSize)).monospacedDigit().foregroundStyle(.secondary)
-                        Button("Clear") { ScanCache.clear(); cacheSize = ScanCache.totalSize }
+                        Button("Clear") { ScanCache.clear(); cacheSize = ScanCache.totalSize; model.refreshRecents() }
                             .disabled(cacheSize == 0)
                     }
                 }

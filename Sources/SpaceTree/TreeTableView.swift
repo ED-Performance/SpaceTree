@@ -24,7 +24,7 @@ struct TreeTableView: View {
                 .width(min: 110, ideal: 150, max: 220)
             TableColumn("Items", value: \.itemCount) { n in
                 Text(n.isDirectory ? Fmt.count(n.itemCount) : "–").monospacedDigit()
-                    .help(n.isDirectory ? String(localized: "\(Fmt.count(n.fileCount)) files, \(Fmt.count(n.dirCount)) folders") : "")
+                    .help(n.isDirectory ? String(localized: "Files: \(Fmt.count(n.fileCount)), folders: \(Fmt.count(n.dirCount))") : "")
                     .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .trailing)
             }
             .width(min: 60, ideal: 80, max: 110)

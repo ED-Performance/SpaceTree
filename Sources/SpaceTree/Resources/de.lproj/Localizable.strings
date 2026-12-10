@@ -265,3 +265,21 @@
 "Choose what the SpaceTree widget shows. It updates after every analysis; free space refreshes on its own." = "Wähle, was das SpaceTree-Widget zeigt. Es aktualisiert sich nach jeder Analyse, der freie Speicher sogar von selbst.";
 "To add it: right-click the desktop › Edit Widgets… › search for SpaceTree." = "Hinzufügen: Rechtsklick auf den Schreibtisch › Widgets bearbeiten … › nach SpaceTree suchen.";
 "Free space and what takes it up. Choose the style in SpaceTree › Settings › Widget." = "Freier Speicher und was ihn belegt. Den Stil wählst du in SpaceTree › Einstellungen › Widget.";
+
+"%@ used" = "%@ belegt";
+
+"SpaceTree doesn’t move system or account folders to the Trash: %@" = "SpaceTree legt keine System- oder Benutzerordner in den Papierkorb: %@";
+"This analysis is from %@. Rescan (⌘R) if things may have changed." = "Diese Analyse ist von %@. Scanne neu (⌘R), falls sich etwas geändert hat.";
+"That’s a lot at once. You can undo this with ⌘Z." = "Das ist eine Menge auf einmal. Du kannst es mit ⌘Z widerrufen.";
+"“%@” changed since the analysis and was left alone. Rescan (⌘R) and try again." = "„%@“ hat sich seit der Analyse verändert und wurde nicht angetastet. Scanne neu (⌘R) und versuch es nochmal.";
+
+"%@ system folders are protected by macOS and can’t be read by any app." = "%@ Systemordner schützt macOS selbst, keine App kann sie lesen.";
+
+"“%@” isn’t available any more. It may have been ejected, moved or renamed." = "„%@“ ist nicht mehr verfügbar. Vielleicht wurde es ausgeworfen, verschoben oder umbenannt.";
+
+"The scan couldn’t read everything (the disk may have been ejected or a network share dropped). This result is incomplete and won’t be saved." = "Der Scan konnte nicht alles lesen (vielleicht wurde das Laufwerk ausgeworfen oder eine Netzwerkfreigabe getrennt). Das Ergebnis ist unvollständig und wird nicht gespeichert.";
+"incomplete" = "unvollständig";
+
+"%@ · 1 item" = "%@ · 1 Objekt";
+"1 folder couldn’t be read" = "1 Ordner war nicht lesbar";
+"Files: %@, folders: %@" = "Dateien: %1$@, Ordner: %2$@";

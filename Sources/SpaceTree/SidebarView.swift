@@ -45,6 +45,7 @@ struct SidebarView: View {
             // AppKit selects the first row when the list first gets focus. Only selections that
             // come from a click or a key press are user choices.
             guard let new else { return }
+            if model.suppressSidebarOpen { model.suppressSidebarOpen = false; return }
             guard let e = NSApp.currentEvent,
                   [.leftMouseDown, .leftMouseUp, .keyDown].contains(e.type) else {
                 if model.root == nil { model.sidebarSelection = nil }
@@ -74,11 +75,19 @@ struct VolumeRow: View {
                 .frame(width: 22)
             VStack(alignment: .leading, spacing: 4) {
                 Text(volume.name).lineLimit(1)
-                Gauge(value: fill) { EmptyView() }
+                // Display only. SwiftUI's Gauge becomes an editable NSLevelIndicator on macOS
+                // (it could be dragged), so this is a plain drawn bar.
+                Capsule().fill(.primary.opacity(0.15))
+                    .overlay(alignment: .leading) {
+                        GeometryReader { g in
+                            Capsule().fill((fill > 0.9 ? Color.red : fill > 0.75 ? .orange : .accentColor).gradient)
+                                .frame(width: g.size.width * min(max(fill, 0), 1))
+                        }
+                    }
+                    .frame(height: 6)
+                    .accessibilityElement()
+                    .accessibilityLabel(String(localized: "\(Fmt.percent(fill)) used"))
                     .help("\(Fmt.percent(fill)) used — \(Fmt.bytes(volume.used)) of \(Fmt.bytes(volume.total))")
-                    .gaugeStyle(.linearCapacity)
-                    .tint(fill > 0.9 ? .red : fill > 0.75 ? .orange : .accentColor)
-                    .controlSize(.mini)
                 Text("\(Fmt.bytes(volume.available)) free of \(Fmt.bytes(volume.total))")
                     .font(.caption2).foregroundStyle(.secondary).monospacedDigit()
             }
