@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [1.1.2] - 2026-12-10
 
+### Fixed (final blind-spot pass: Claude, Fable, Codex)
+- Clicking a never-scanned external volume showed the boot-volume analysis instead of scanning it.
+- Cache format bumped (STC2): partial or hard-link-less caches from 1.1.1 are rescanned automatically.
+- Old cache metadata with missing fields stays readable.
+- Mount/unmount now refresh the sidebar immediately.
+- Opening a path on an offline network share no longer blocks the window.
+- Sidebar and "Analyze" work with VoiceOver and Switch Control; treemap has accessibility labels.
+- Settings → Clear also removes the widget export; no widget export when saving analyses is off.
+- Trash protection also covers the app bundle itself and a symlinked home folder.
+- Undo verifies the item in the Trash is still the one SpaceTree moved there.
+- Collector resets when another folder is analysed.
+- Neutral "no permission" banner on external volumes or with Full Disk Access granted.
+- Treemap and cache parser reject malformed input; Swift 6 concurrency warnings fixed.
+- Scripts: release refuses unsigned builds, stale tags and unpushed branches; build/test stop with a clear message without the macOS 26 SDK; install rebuilds stale builds.
+
 ### Fixed (chaos-loop bug hunt)
 - Sidebar capacity bars could be dragged (an editable level indicator); now a drawn bar.
 - Folders deeper than 1024 characters of path were silently missing from scans.
