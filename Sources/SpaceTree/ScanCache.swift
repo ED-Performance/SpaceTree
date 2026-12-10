@@ -81,8 +81,13 @@ enum ScanCache {
 
     /// Best cached scan covering `path`: an exact match first, else the newest scan that contains it.
     static func meta(covering path: String) -> Meta? {
-        let all = allMetas()
-        let candidates = [path, "/System/Volumes/Data" + path]
+        meta(covering: path, in: allMetas())
+    }
+
+    static func meta(covering path: String, in all: [Meta]) -> Meta? {
+        // Paths under /Volumes are other disks: the boot volume's Data mirror never covers them.
+        let isOtherVolume = path == "/Volumes" || path.hasPrefix("/Volumes/")
+        let candidates = isOtherVolume ? [path] : [path, "/System/Volumes/Data" + path]
         if let exact = all.first(where: { candidates.contains($0.path) }) { return exact }
         return all.filter { m in candidates.contains { $0.hasPrefix(m.path == "/" ? "/" : m.path + "/") } }
             .max { $0.date < $1.date }

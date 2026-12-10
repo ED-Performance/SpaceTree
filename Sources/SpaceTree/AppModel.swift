@@ -194,9 +194,16 @@ final class AppModel {
             DispatchQueue.main.async {
                 guard let self, self.generation == gen else { return }   // a newer scan/load won
                 self.isLoadingCache = false
-                self.resultFromCache = true
-                self.resultIsComplete = node != nil
                 guard let node else { self.scan(path: meta.path, name: meta.name, volume: volume); return }
+                // The cached tree doesn't contain the requested folder: scan it instead of showing the parent.
+                let target = focusPath.map { node.find(path: self.mapped($0, root: node)) }
+                if let p = focusPath, (target ?? nil) == nil {
+                    DispatchQueue.global(qos: .utility).async { Node.releaseIteratively(node) }
+                    self.scan(path: p, name: FileManager.default.displayName(atPath: p), volume: volume)
+                    return
+                }
+                self.resultFromCache = true
+                self.resultIsComplete = true
                 if let old = self.root { DispatchQueue.global(qos: .utility).async { Node.releaseIteratively(old) } }
                 self.refreshVolumes()
                 self.rootVolume = volume ?? self.volumes.first { $0.scanPath == meta.path }
@@ -207,7 +214,7 @@ final class AppModel {
                 self.scanHadFullDiskAccess = meta.hadFullDiskAccess ?? false
                 self.resultDate = meta.date
                 Node.sorter = ChildSorter(order: self.sortOrder)
-                if let p = focusPath, let n = node.find(path: self.mapped(p)), n !== node { self.focus = n }
+                if let n = target ?? nil, n !== node { self.focus = n }
                 UserDefaults.standard.set(meta.path, forKey: "lastRoot")
                 self.exportWidget()
                 self.version += 1
@@ -275,7 +282,9 @@ final class AppModel {
         }
     }
 
-    private func mapped(_ path: String) -> String {
+    private func mapped(_ path: String) -> String { mapped(path, root: root) }
+
+    private func mapped(_ path: String, root: Node?) -> String {
         guard let root, root.path == "/System/Volumes/Data", !path.hasPrefix(root.path) else { return path }
         return "/System/Volumes/Data" + path
     }

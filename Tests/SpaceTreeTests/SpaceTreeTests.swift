@@ -101,6 +101,17 @@ import Testing
         #expect(meta.hadFullDiskAccess == nil)
         #expect(meta.volumeUUID == nil)
     }
+
+    @Test func bootCacheNeverCoversOtherVolumes() {
+        let boot = ScanCache.Meta(path: "/System/Volumes/Data", name: "Macintosh HD", date: Date(), volumeURL: "/",
+                                  files: 0, bytes: 0, denied: 0, duration: 0)
+        #expect(ScanCache.meta(covering: "/Volumes/Stick", in: [boot]) == nil)
+        #expect(ScanCache.meta(covering: "/Volumes/Stick/Photos", in: [boot]) == nil)
+        #expect(ScanCache.meta(covering: "/Users/me/Downloads", in: [boot])?.path == boot.path)
+        let stick = ScanCache.Meta(path: "/Volumes/Stick", name: "Stick", date: Date(), volumeURL: nil,
+                                   files: 0, bytes: 0, denied: 0, duration: 0)
+        #expect(ScanCache.meta(covering: "/Volumes/Stick/Photos", in: [boot, stick])?.path == stick.path)
+    }
 }
 
 @Suite struct ScannerTests {
