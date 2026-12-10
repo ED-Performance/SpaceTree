@@ -611,7 +611,9 @@ final class AppModel {
         tick()
         ticker?.invalidate(); ticker = nil
         isScanning = false
-        pendingFocus = nil       // never attached (vanished, excluded or another volume)
+        // A pick the scan never attached (excluded like /usr or /dev, vanished): opened after the save below.
+        let missed = pendingFocus.flatMap { p in root?.find(path: mapped(p)) == nil ? p : nil }
+        pendingFocus = nil
         scanDuration = Date().timeIntervalSince(scanStarted)
         resultDate = Date()
         resultFromCache = false
@@ -625,6 +627,7 @@ final class AppModel {
         saveCache()
         // An incomplete result already shows its error: never announce it as a finished analysis.
         if resultIsComplete { Notifier.scanFinished(name: root?.name ?? "", size: root?.allocated ?? 0, duration: scanDuration) }
+        if let p = missed { show(path: p, name: FileManager.default.displayName(atPath: p), volume: nil) }
     }
 
     func stop() {
