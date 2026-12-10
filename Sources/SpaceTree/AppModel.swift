@@ -586,13 +586,20 @@ final class AppModel {
                                    "/usr", "/bin", "/sbin", "/opt", "/Volumes", "/cores", "/dev", "/etc", "/var",
                                    "/tmp", "/System/Volumes", "/System/Volumes/Data"]
         let account = ["", "/Library", "/Desktop", "/Documents", "/Downloads", "/Movies", "/Music", "/Pictures",
-                       "/Public", "/Applications", "/.Trash",
+                       "/Public", "/Applications", "/.Trash", "/.ssh",
                        // Library folders whose loss breaks the account (iCloud Drive, passwords, app data, mail)
                        "/Library/Mobile Documents", "/Library/CloudStorage", "/Library/Keychains",
                        "/Library/Application Support", "/Library/Containers", "/Library/Group Containers",
                        "/Library/Preferences", "/Library/Mail", "/Library/Messages", "/Library/Accounts",
                        "/Library/Calendars", "/Library/Safari", "/Library/LaunchAgents"].map { home + $0 }
         if system.contains(p) || account.contains(p) || p == appPath || p.hasPrefix(appPath + "/") { return true }
+        // Their direct children are whole drives or app stores: iCloud Drive (com~apple~CloudDocs),
+        // Dropbox/OneDrive, app sandboxes. Photos libraries hold the user's whole photo collection.
+        let parent = (p as NSString).deletingLastPathComponent
+        let containers = ["/Library/Mobile Documents", "/Library/CloudStorage", "/Library/Containers",
+                          "/Library/Group Containers"].map { home + $0 }
+        if containers.contains(parent) { return true }
+        if parent == home + "/Pictures" && p.lowercased().hasSuffix(".photoslibrary") { return true }
         // Everything below /private (var, tmp, etc, including other apps' temporary folders) is the system's.
         if p.hasPrefix("/private/") { return true }
         let contains = { (inner: String) in inner.hasPrefix(p == "/" ? "/" : p + "/") }

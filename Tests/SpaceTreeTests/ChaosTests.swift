@@ -158,7 +158,12 @@ private extension Node {
                   "/Users/tester/.Trash", "/Users/tester/Applications", "/System/Volumes/Data",
                   "/Users/tester/Library/Mobile Documents", "/Users/tester/Library/Keychains",
                   "/Users/tester/Library/Containers", "/private/var/folders/xy/abc", "/private/tmp/x",
-                  app, app + "/Contents/MacOS/SpaceTree", "/System/Volumes/Data\(app)"] {
+                  app, app + "/Contents/MacOS/SpaceTree", "/System/Volumes/Data\(app)",
+                  "/Users/tester/Library/Mobile Documents/com~apple~CloudDocs", "/Users/tester/.ssh",
+                  "/Users/tester/Library/CloudStorage/Dropbox", "/Users/tester/Library/CloudStorage/OneDrive-Personal",
+                  "/Users/tester/Library/Containers/com.apple.mail", "/Users/tester/Library/Group Containers/group.x",
+                  "/Users/tester/Pictures/Photos Library.photoslibrary",
+                  "/System/Volumes/Data/Users/tester/Library/Mobile Documents/com~apple~CloudDocs/"] {
             #expect(p(s), "\(s) must be protected")
         }
     }
@@ -166,7 +171,10 @@ private extension Node {
     @Test func ordinaryItemsAreNot() {
         for s in ["/Users/tester/Downloads/big.dmg", "/Users/tester/Library/Caches", "/Users/tester/Projects",
                   "/Applications/Some.app", "/Users/tester/Library/Developer/Xcode/DerivedData",
-                  "/System/Volumes/Data/Users/tester/Movies/clip.mov", "/Volumes/External/Backup"] {
+                  "/System/Volumes/Data/Users/tester/Movies/clip.mov", "/Volumes/External/Backup",
+                  "/Users/tester/Library/Mobile Documents/com~apple~CloudDocs/old.zip",
+                  "/Users/tester/Library/CloudStorage/Dropbox/big.mov", "/Users/tester/.ssh/old_key.bak",
+                  "/Users/tester/Pictures/Old/Archive.photoslibrary", "/Users/tester/Pictures/holiday.jpg"] {
             #expect(!p(s), "\(s) should be trashable")
         }
     }
