@@ -155,3 +155,14 @@ import Testing
         #expect(total == 300_000)
     }
 }
+
+@Suite struct FormatTests {
+    @Test func binaryUnitsAreLabelledIEC() {
+        #expect(formatBytes(512, binary: true) == "512 B")
+        #expect(formatBytes(1024, binary: true) == "1 KiB")
+        #expect(formatBytes(3 * 1024 * 1024 * 1024, binary: true).hasSuffix(" GiB"))
+        #expect(formatBytes(Int64(1.5 * 1024 * 1024 * 1024 * 1024), binary: true).hasSuffix(" TiB"))
+        #expect(formatBytes(.max, binary: true).hasSuffix(" EiB"))
+        #expect(!formatBytes(5_000_000_000, binary: false).contains("iB"))
+    }
+}

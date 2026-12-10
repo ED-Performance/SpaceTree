@@ -183,7 +183,7 @@ struct SpaceWidgetView: View {
 
 /// Units follow the app's setting (stored in the snapshot); decimal like Finder by default.
 nonisolated(unsafe) var widgetBinaryUnits = false
-private func bytes(_ b: Int64) -> String { b.formatted(.byteCount(style: widgetBinaryUnits ? .binary : .file)) }
+private func bytes(_ b: Int64) -> String { formatBytes(b, binary: widgetBinaryUnits) }
 
 private func ringColor(_ used: Double) -> Color {
     used > 0.9 ? .red : used > 0.8 ? .orange : .accentColor

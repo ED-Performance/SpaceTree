@@ -101,3 +101,14 @@ extension Int64 {
         return o ? (x > 0 ? .max : .min) : r
     }
 }
+
+/// Byte counts for display. Binary mode shows IEC units (KiB, MiB, GiB…): ByteCountFormatter's
+/// .binary style divides by 1024 but still labels the result KB, MB, GB.
+func formatBytes(_ b: Int64, binary: Bool) -> String {
+    guard binary else { return b.formatted(.byteCount(style: .file)) }
+    let units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"]
+    var v = Double(b), i = 0
+    while abs(v) >= 1024 && i < units.count - 1 { v /= 1024; i += 1 }
+    let digits = i < 2 ? 0 : i == 2 ? 1 : 2
+    return v.formatted(.number.precision(.fractionLength(0...digits)).grouping(.never)) + " " + units[i]
+}

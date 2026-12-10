@@ -13,7 +13,7 @@ enum Units: String, CaseIterable, Identifiable {
 enum Fmt {
     nonisolated(unsafe) static var units: Units = .decimal
     static func bytes(_ b: Int64) -> String {
-        b.formatted(.byteCount(style: units == .decimal ? .file : .binary))
+        formatBytes(b, binary: units == .binary)
     }
     static func count(_ n: Int) -> String { n.formatted(.number) }
     static func percent(_ v: Double) -> String { v.formatted(.percent.precision(.fractionLength(v < 0.1 ? 1 : 0))) }
