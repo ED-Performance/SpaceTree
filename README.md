@@ -59,7 +59,7 @@ Certificate SHA-256: `4F:3C:BB:A4:76:C0:7B:A9:39:C9:C2:93:A3:BC:31:8F:96:18:41:3
 
 ### Build from source
 
-No Xcode needed – the Command Line Tools are enough (`xcode-select --install`).
+No Xcode needed – the Command Line Tools with the **macOS 26 SDK** are enough (`xcode-select --install`); Xcode works too. The build and test scripts stop with a message if neither is found.
 
 ```bash
 git clone https://github.com/ED-Performance/SpaceTree.git

@@ -7,10 +7,15 @@ VERSION=$(<VERSION)
 BUILD_NUMBER=$(git rev-list --count HEAD 2>/dev/null || echo 1)
 
 # SDK: releases are pinned to macOS 26.x (Liquid Glass behaviour depends on the linked SDK).
-# The Command Line Tools' SDK 27 also lacks the SwiftUI macro plugin. Without a 26.x SDK
-# (e.g. CI with Xcode) the default SDK is used.
-SDK=$(ls -d /Library/Developer/CommandLineTools/SDKs/MacOSX26.*.sdk 2>/dev/null | sort -V | tail -1 || true)
-[[ -n "$SDK" ]] && export SDKROOT="$SDK"
+# The Command Line Tools' SDK 27 also lacks the SwiftUI macro plugin. With Xcode selected
+# (e.g. CI) its default SDK is used; with only the Command Line Tools a 26.x SDK is required.
+SDK=$(print -l /Library/Developer/CommandLineTools/SDKs/MacOSX26.*.sdk(N) | sort -V | tail -1)
+if [[ -n "$SDK" ]]; then
+  export SDKROOT="$SDK"
+elif [[ "$(xcode-select -p 2>/dev/null)" != *.app/* ]]; then
+  echo "No macOS 26 SDK found: install the Command Line Tools with the macOS 26 SDK, or Xcode." >&2
+  exit 1
+fi
 
 swift build -c release --arch arm64
 APP=build/SpaceTree.app
@@ -84,6 +89,8 @@ PLIST
 # across updates; without it (CI, contributors) fall back to ad-hoc.
 KC="$HOME/Library/Keychains/spacetree-signing.keychain-db"
 if [[ "${SIGN:-auto}" != adhoc && -f "$KC" && -f "$HOME/.config/spacetree/keychain-password" ]]; then
+  # Note: -p puts the password in argv (briefly visible to `ps` for this user); `security` has no
+  # stdin option. Acceptable for a keychain that only holds this self-signed identity.
   security unlock-keychain -p "$(<"$HOME/.config/spacetree/keychain-password")" "$KC"
   ID=$(security find-identity -p codesigning "$KC" | awk '/SpaceTree Self-Signed/ {print $2; exit}')
   codesign --force --options runtime --timestamp=none --keychain "$KC" --sign "$ID" \
