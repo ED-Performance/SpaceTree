@@ -237,7 +237,13 @@ final class AppModel {
                     return
                 }
                 self.isLoadingCache = false
-                guard let node else { self.scan(path: meta.path, name: meta.name, volume: volume); return }
+                guard let node else {
+                    // Unreadable or damaged: forget it and scan what was asked for.
+                    Self.ioQueue.async { ScanCache.remove(meta); DispatchQueue.main.async { self.refreshRecents() } }
+                    let p = focusPath ?? meta.path
+                    self.scan(path: p, name: focusPath.map { FileManager.default.displayName(atPath: $0) } ?? meta.name, volume: volume)
+                    return
+                }
                 // The cached tree doesn't contain the requested folder: scan it instead of showing the parent.
                 let target = focusPath.map { node.find(path: self.mapped($0, root: node)) }
                 if let p = focusPath, (target ?? nil) == nil {
