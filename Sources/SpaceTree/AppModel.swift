@@ -53,6 +53,9 @@ final class AppModel {
     /// True only for a scan that ran to the end without read errors (or a cache of one).
     /// Partial results are shown but never saved or sent to the widget.
     var resultIsComplete = false
+    /// Volume UUID of the disk the shown tree was read from (from its saved analysis, or resolved
+    /// at the first save after a scan). Re-saves reuse it instead of asking what is mounted now.
+    @ObservationIgnored private var rootUUID: String?
     /// Bumped by every scan and cache load; late async results of an older request are dropped.
     private var generation = 0
     /// Set whenever code (not the user) changes `sidebarSelection`, so the sidebar's change handler doesn't open it again.
@@ -287,6 +290,7 @@ final class AppModel {
                 self.flushPendingSave()   // trash/undo in the old tree while this loaded: save it first
                 self.resultFromCache = true
                 self.resultIsComplete = true
+                self.rootUUID = meta.volumeUUID
                 if let old = self.root { Self.discard(old) }
                 self.refreshVolumes()
                 self.rootVolume = volume ?? self.volumes.first { $0.scanPath == meta.path }
@@ -390,7 +394,7 @@ final class AppModel {
                                   volumeURL: rootVolume?.url.path, files: root.fileCount, bytes: root.allocated,
                                   denied: deniedCount, duration: scanDuration, hadFullDiskAccess: scanHadFullDiskAccess)
         cacheRequest += 1
-        let req = cacheRequest, key = root.path
+        let req = cacheRequest, key = root.path, known = rootUUID, gen = generation
         cacheLatest.withLock { $0[key] = req }
         Self.ioQueue.async { [weak self] in
             guard ScanCache.isEnabled else { return }         // turned off while this was queued
@@ -400,7 +404,19 @@ final class AppModel {
                 Node.treeLock.withLock { isStale() ? nil : ScanCache.serialize(root) }
             }) else { return }
             var m = meta
-            m.volumeUUID = ScanCache.volumeUUID(of: m.path)   // can stall on slow volumes: never on main
+            // The folder is gone (ejected, deleted): nothing to save it for.
+            guard FileManager.default.fileExists(atPath: m.path) else { return }
+            ScanCache.step()
+            // The disk the tree came from, not whatever is mounted there now. Resolving can stall
+            // on slow volumes: never on main.
+            m.volumeUUID = known ?? ScanCache.volumeUUID(of: m.path)
+            ScanCache.step()
+            if known == nil, let uuid = m.volumeUUID {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.generation == gen, self.rootUUID == nil else { return }
+                    self.rootUUID = uuid
+                }
+            }
             // Saving turned off or cleared meanwhile (clearing supersedes every queued save).
             guard ScanCache.isEnabled, !isStale() else { return }
             ScanCache.write(raw, meta: m)
@@ -527,6 +543,7 @@ final class AppModel {
         isLoadingCache = false
         resultIsComplete = false
         resultFromCache = false
+        rootUUID = nil
         scanningPath = path
         scanningBase = Self.realPath(path)
         if scanningBase == "/" && FileManager.default.fileExists(atPath: "/System/Volumes/Data") {
