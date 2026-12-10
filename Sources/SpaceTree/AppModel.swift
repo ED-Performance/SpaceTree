@@ -379,7 +379,7 @@ final class AppModel {
         ioQueue.async {
             var s = WidgetSnapshot.load() ?? WidgetSnapshot()
             s.preset = p
-            s.binaryUnits = s.binaryUnits ?? binaryUnits
+            s.binaryUnits = binaryUnits
             if !ScanCache.isEnabled {
                 s.analysisName = nil; s.analysisDate = nil; s.analysisBytes = 0
                 s.top = []; s.types = []

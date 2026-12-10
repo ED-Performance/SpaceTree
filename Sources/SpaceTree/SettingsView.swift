@@ -74,6 +74,7 @@ struct GeneralSettings: View {
 
 struct WidgetSettings: View {
     @AppStorage("widgetPreset") private var preset: WidgetPreset = .overview
+    @AppStorage("units") private var units: Units = .decimal
     @State private var snap = WidgetSettings.currentSnapshot()
 
     var body: some View {
@@ -114,11 +115,13 @@ struct WidgetSettings: View {
         .onChange(of: preset) { _, p in
             AppModel.writeWidgetPreset(p, binaryUnits: Fmt.units == .binary) { snap = Self.currentSnapshot() }
         }
+        .onAppear { snap = Self.currentSnapshot() }   // a newer analysis may have been exported meanwhile
     }
 
     private func preview(_ size: WidgetSize, width: CGFloat, height: CGFloat) -> some View {
         var s = snap
         s.preset = preset
+        s.binaryUnits = units == .binary   // the units chosen now, also before anything was exported
         return SpaceWidgetView(snap: s, size: size)
             .padding(16)
             .frame(width: width, height: height)
