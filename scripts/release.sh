@@ -31,9 +31,11 @@ fi
 
 # Never ship an ad-hoc or foreign signature.
 APP=build/SpaceTree.app
-codesign -dv --verbose=2 "$APP" 2>&1 | grep -qx "Authority=SpaceTree Self-Signed" \
+# Capture first: with pipefail, grep -q closing the pipe early makes codesign fail with SIGPIPE.
+SIGINFO=$(codesign -dv --verbose=2 "$APP" 2>&1); REQ=$(codesign -d -r- "$APP" 2>&1)
+grep -qx "Authority=SpaceTree Self-Signed" <<< "$SIGINFO" \
   || fail "$APP is not signed with \"SpaceTree Self-Signed\" (run make-signing-cert.sh / restore-signing-key.sh)."
-codesign -d -r- "$APP" 2>&1 | grep -qi "$LEAF_HASH" \
+grep -qi "$LEAF_HASH" <<< "$REQ" \
   || fail "$APP's designated requirement doesn't pin the SpaceTree certificate ($LEAF_HASH)."
 
 OUT=build/release; rm -rf "$OUT"; mkdir -p "$OUT"
