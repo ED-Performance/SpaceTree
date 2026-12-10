@@ -213,13 +213,16 @@ final class AppModel {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let node = ScanCache.load(meta)
             DispatchQueue.main.async {
-                guard let self, self.generation == gen else { return }   // a newer scan/load won
+                guard let self, self.generation == gen else {            // a newer scan/load won
+                    if let node { Self.discard(node) }                      // deep trees: no recursive deinit
+                    return
+                }
                 self.isLoadingCache = false
                 guard let node else { self.scan(path: meta.path, name: meta.name, volume: volume); return }
                 // The cached tree doesn't contain the requested folder: scan it instead of showing the parent.
                 let target = focusPath.map { node.find(path: self.mapped($0, root: node)) }
                 if let p = focusPath, (target ?? nil) == nil {
-                    DispatchQueue.global(qos: .utility).async { Node.releaseIteratively(node) }
+                    Self.discard(node)
                     self.scan(path: p, name: FileManager.default.displayName(atPath: p), volume: volume)
                     return
                 }
@@ -402,7 +405,8 @@ final class AppModel {
                 let (child, p) = subdirs[i]
                 s.scanSubtree(child, path: p)
                 DispatchQueue.main.async {
-                    guard let self, self.scanner === s else { return }
+                    // Stopped or superseded: the subtree is dropped; free it without deep recursion.
+                    guard let self, self.scanner === s else { Self.discard(child); return }
                     self.attachScanned(child, to: root)
                 }
             }
