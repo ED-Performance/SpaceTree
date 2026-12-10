@@ -91,7 +91,8 @@ struct AppCommands: Commands {
             Button("Move to Trash") {
                 if isEditingText {
                     NSApp.sendAction(#selector(NSResponder.deleteToBeginningOfLine(_:)), to: nil, from: nil)
-                } else if model.mainWindowIsKey && model.mode != .types && !model.selection.isEmpty {
+                } else if model.mainWindowIsKey && (model.mode != .types || !model.searchText.isEmpty)
+                            && !model.selection.isEmpty {   // Types shows no selection, its search results do
                     model.requestTrash(Array(model.selection))
                 } else {
                     NSSound.beep()   // never act on a selection the user can't see
@@ -114,9 +115,14 @@ struct AppCommands: Commands {
             Button(model.showInspector ? String(localized: "Hide Info") : String(localized: "Show Info")) { model.showInspector.toggle() }
                 .keyboardShortcut("i", modifiers: [.command, .option])
             Divider()
-            Button("Back") { model.goBack() }.keyboardShortcut("[").disabled(model.back.isEmpty)
-            Button("Forward") { model.goForward() }.keyboardShortcut("]").disabled(model.forward.isEmpty)
-            Button("Enclosing Folder") { model.goUp() }.keyboardShortcut(.upArrow).disabled(!model.canGoUp)
+            // While typing in the search field these keys belong to the text, not the navigation.
+            Button("Back") { if !isEditingText { model.goBack() } }.keyboardShortcut("[").disabled(model.back.isEmpty)
+            Button("Forward") { if !isEditingText { model.goForward() } }.keyboardShortcut("]").disabled(model.forward.isEmpty)
+            Button("Enclosing Folder") {
+                if isEditingText { NSApp.sendAction(#selector(NSResponder.moveToBeginningOfDocument(_:)), to: nil, from: nil) }
+                else { model.goUp() }
+            }
+            .keyboardShortcut(.upArrow).disabled(!model.canGoUp)
         }
     }
 }
