@@ -17,6 +17,35 @@ enum ScanCache {
         var duration: TimeInterval
         var hadFullDiskAccess: Bool? = nil
         var volumeUUID: String? = nil
+
+        init(path: String, name: String, date: Date, volumeURL: String?, files: Int,
+             bytes: Int64, denied: Int, duration: TimeInterval,
+             hadFullDiskAccess: Bool? = nil, volumeUUID: String? = nil) {
+            self.path = path
+            self.name = name
+            self.date = date
+            self.volumeURL = volumeURL
+            self.files = files
+            self.bytes = bytes
+            self.denied = denied
+            self.duration = duration
+            self.hadFullDiskAccess = hadFullDiskAccess
+            self.volumeUUID = volumeUUID
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            path = try c.decode(String.self, forKey: .path)
+            name = try c.decode(String.self, forKey: .name)
+            date = try c.decode(Date.self, forKey: .date)
+            volumeURL = try c.decodeIfPresent(String.self, forKey: .volumeURL)
+            files = try c.decodeIfPresent(Int.self, forKey: .files) ?? 0
+            bytes = try c.decodeIfPresent(Int64.self, forKey: .bytes) ?? 0
+            denied = try c.decodeIfPresent(Int.self, forKey: .denied) ?? 0
+            duration = try c.decodeIfPresent(TimeInterval.self, forKey: .duration) ?? 0
+            hadFullDiskAccess = try c.decodeIfPresent(Bool.self, forKey: .hadFullDiskAccess)
+            volumeUUID = try c.decodeIfPresent(String.self, forKey: .volumeUUID)
+        }
     }
 
     private static let magic: [UInt8] = Array("STC1".utf8)

@@ -82,6 +82,25 @@ import Testing
                                   files: 0, bytes: 0, denied: 0, duration: 0)
         #expect(ScanCache.parse(Data(raw), meta: meta) == nil)
     }
+
+    @Test func cacheMetaDecodesWhenOptionalFieldsAreMissing() throws {
+        let json = Data("""
+        {
+          "path": "/tmp/x",
+          "name": "root",
+          "date": "2026-01-01T12:00:00Z",
+          "files": 4,
+          "bytes": 4096,
+          "denied": 0
+        }
+        """.utf8)
+        let dec = JSONDecoder()
+        dec.dateDecodingStrategy = .iso8601
+        let meta = try dec.decode(ScanCache.Meta.self, from: json)
+        #expect(meta.duration == 0)
+        #expect(meta.hadFullDiskAccess == nil)
+        #expect(meta.volumeUUID == nil)
+    }
 }
 
 @Suite struct ScannerTests {
