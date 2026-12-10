@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Persists finished scans so reopening a location is instant. A rescan only happens
 /// when the user asks for one (or nothing is cached yet).
@@ -57,6 +58,18 @@ enum ScanCache {
         let d = base.appendingPathComponent("app.spacetree.mac/scans", isDirectory: true)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d
+    }
+
+    /// Quit watchdog: io work bumps `progress` at every stage, and `computing` is above zero while a
+    /// CPU-only stage runs (serialising, compressing, freeing a tree). Those can take many seconds
+    /// on a full disk but never stall on a volume, so quitting waits for them.
+    static let progress = Atomic<Int>(0)
+    static let computing = Atomic<Int>(0)
+    static func step() { progress.add(1, ordering: .relaxed) }
+    static func compute<T>(_ body: () throws -> T) rethrows -> T {
+        computing.add(1, ordering: .relaxed); step()
+        defer { computing.subtract(1, ordering: .relaxed); step() }
+        return try body()
     }
 
     static var isEnabled: Bool { UserDefaults.standard.object(forKey: "cacheScans") as? Bool ?? true }
@@ -157,11 +170,12 @@ enum ScanCache {
     }
 
     static func write(_ raw: [UInt8], meta: Meta) {
-        guard let packed = try? (Data(raw) as NSData).compressed(using: .lzfse) as Data else { return }
+        guard let packed = compute({ try? (Data(raw) as NSData).compressed(using: .lzfse) as Data }) else { return }
         let f = files(for: meta.path)
+        // Data first, then its index: an interrupted write leaves at most an orphan .stc (pruned below).
         do {
-            try packed.write(to: f.data, options: .atomic)
-            try JSONEncoder().encode(meta).write(to: f.meta, options: .atomic)
+            try packed.write(to: f.data, options: .atomic); step()
+            try JSONEncoder().encode(meta).write(to: f.meta, options: .atomic); step()
         } catch { return }
         prune()
     }
@@ -172,6 +186,12 @@ enum ScanCache {
             let f = files(for: m.path)
             try? FileManager.default.removeItem(at: f.data)
             try? FileManager.default.removeItem(at: f.meta)
+        }
+        // Data files without an index (a write cut short by quitting or a crash) are never read again.
+        let urls = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        let indexed = Set(urls.filter { $0.pathExtension == "json" }.map { $0.deletingPathExtension().lastPathComponent })
+        for u in urls where u.pathExtension == "stc" && !indexed.contains(u.deletingPathExtension().lastPathComponent) {
+            try? FileManager.default.removeItem(at: u)
         }
     }
 

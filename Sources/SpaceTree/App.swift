@@ -13,8 +13,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
     /// Quitting right after a trash/undo must not lose its cache and widget update: queue the
     /// debounced save, then quit once the io queue has written everything queued before (never
-    /// waiting for it on main). A write stuck on a stalled volume must not block quitting: after
-    /// 5 seconds quit anyway.
+    /// waiting for it on main). A write stuck on a stalled volume must not block quitting: quit
+    /// once the io queue made no progress for 5 seconds (outside CPU-only stages), at most after 60.
     @MainActor private var terminateReplied = false
     @MainActor private func replyTerminate() {
         guard !terminateReplied else { return }
@@ -25,8 +25,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppModel.current?.flushPendingSave()
         terminateReplied = false
         AppModel.ioQueue.async { DispatchQueue.main.async { MainActor.assumeIsolated { self.replyTerminate() } } }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { MainActor.assumeIsolated { self.replyTerminate() } }
+        watchQuit(stamp: ScanCache.progress.load(ordering: .relaxed), started: Date())
         return .terminateLater
+    }
+    @MainActor private func watchQuit(stamp: Int, started: Date) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            MainActor.assumeIsolated {
+                guard !self.terminateReplied else { return }
+                let now = ScanCache.progress.load(ordering: .relaxed)
+                let busy = now != stamp || ScanCache.computing.load(ordering: .relaxed) > 0
+                if busy && Date().timeIntervalSince(started) < 60 { self.watchQuit(stamp: now, started: started) }
+                else { self.replyTerminate() }
+            }
+        }
     }
 }
 

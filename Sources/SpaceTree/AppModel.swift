@@ -324,7 +324,7 @@ final class AppModel {
     /// Frees a tree that is no longer shown. Queued saves and exports may still read it, and view
     /// walkers may still hold it: free it on the serial ioQueue (after those saves) under treeLock.
     nonisolated static func discard(_ old: Node) {
-        ioQueue.async { Node.treeLock.withLock { Node.releaseIteratively(old) } }
+        ioQueue.async { ScanCache.compute { Node.treeLock.withLock { Node.releaseIteratively(old) } } }
     }
     /// Newest widget export; read on ioQueue (also while holding treeLock) without a main hop.
     private nonisolated let widgetLatest = Atomic<Int>(0)
@@ -348,8 +348,9 @@ final class AppModel {
             guard ScanCache.isEnabled else { return }         // turned off while this was queued
             // Checked again once the lock is ours: trash/undo may have queued a newer export meanwhile.
             let isStale = { self.map { $0.widgetLatest.load(ordering: .relaxed) != req } ?? false }
-            guard !isStale(), let stats = Node.treeLock.withLock({ isStale() ? nil : AppModel.typeStatsLocked(in: root) })
-            else { return }                                   // a newer export is queued
+            guard !isStale(), let stats = ScanCache.compute({
+                Node.treeLock.withLock { isStale() ? nil : AppModel.typeStatsLocked(in: root) }
+            }) else { return }                                   // a newer export is queued
             let types = stats.prefix(8)
                 .map { WidgetSnapshot.TypeShare(category: $0.category.rawValue, bytes: $0.bytes) }
             var s = WidgetSnapshot()
@@ -359,7 +360,7 @@ final class AppModel {
             s.analysisName = name; s.analysisDate = date; s.analysisBytes = total
             s.top = Array(top); s.types = types
             s.refreshStartupVolume()
-            s.save()
+            s.save(); ScanCache.step()
             WidgetCenter.shared.reloadAllTimelines()
         }
     }
@@ -380,8 +381,9 @@ final class AppModel {
             guard ScanCache.isEnabled else { return }         // turned off while this was queued
             let isStale = { self.map { $0.cacheLatest.withLock({ $0[key] }) != req } ?? false }
             // A newer save of this path is queued (checked again once the lock is ours).
-            guard !isStale(), let raw = Node.treeLock.withLock({ isStale() ? nil : ScanCache.serialize(root) })
-            else { return }
+            guard !isStale(), let raw = ScanCache.compute({
+                Node.treeLock.withLock { isStale() ? nil : ScanCache.serialize(root) }
+            }) else { return }
             var m = meta
             m.volumeUUID = ScanCache.volumeUUID(of: m.path)   // can stall on slow volumes: never on main
             // Saving turned off or cleared meanwhile (clearing supersedes every queued save).
