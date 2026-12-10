@@ -384,6 +384,8 @@ final class AppModel {
             else { return }
             var m = meta
             m.volumeUUID = ScanCache.volumeUUID(of: m.path)   // can stall on slow volumes: never on main
+            // Saving turned off or cleared meanwhile (clearing supersedes every queued save).
+            guard ScanCache.isEnabled, !isStale() else { return }
             ScanCache.write(raw, meta: m)
             DispatchQueue.main.async { [weak self] in self?.refreshRecents() }
         }
