@@ -394,6 +394,13 @@ final class AppModel {
         if shouldOpen { open(item) }
     }
 
+    /// A folder dropped on the window: one inside the current analysis (e.g. a row dragged from the
+    /// table) is opened in place instead of rescanned, which would drop the analysis, undo and collector.
+    func openDropped(_ path: String) {
+        if let n = root?.find(path: mapped(Self.realPath(path))), n.isDirectory { navigate(to: n); return }
+        openCustom(path)
+    }
+
     func openCustom(_ path: String) {
         select(.custom(path), open: false)
         scan(path: path, name: FileManager.default.displayName(atPath: path), volume: nil)

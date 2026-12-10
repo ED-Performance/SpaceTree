@@ -24,7 +24,7 @@ struct ContentView: View {
             guard let u = urls.first else { return false }
             var isDir: ObjCBool = false
             guard FileManager.default.fileExists(atPath: u.path, isDirectory: &isDir), isDir.boolValue else { return false }
-            model.openCustom(u.path)
+            model.openDropped(u.path)
             return true
         }
         .quickLookPreview($model.quickLookURL)
