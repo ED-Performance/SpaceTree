@@ -901,6 +901,8 @@ final class AppModel {
                 guard let self, self.volumesRequest == req else { return }
                 self.volumes = v
                 if let r = self.rootVolume { self.rootVolume = v.first { $0.url == r.url } ?? r }
+                // A whole volume restored before the volume list arrived (e.g. on launch).
+                else if let p = self.root?.path { self.rootVolume = v.first { $0.scanPath == p } }
             }
         }
     }
