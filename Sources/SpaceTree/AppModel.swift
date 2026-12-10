@@ -1,4 +1,5 @@
 import AppKit
+import Synchronization
 import SwiftUI
 import TipKit
 import WidgetKit
@@ -277,6 +278,10 @@ final class AppModel {
     }
     private var widgetRequest = 0
     private var cacheRequest = 0
+    /// Newest save request per analysed path: only a newer save of the same path supersedes one
+    /// (a quick scan of another folder must not drop the pending save of a big volume).
+    /// Readable on ioQueue without hopping to main.
+    private nonisolated let cacheLatest = Mutex<[String: Int]>([:])
 
     func exportWidget() {
         // widget.json lists the top folders: with "Save Analyses" off, nothing is written to disk.
@@ -314,10 +319,10 @@ final class AppModel {
                                   denied: deniedCount, duration: scanDuration, hadFullDiskAccess: scanHadFullDiskAccess,
                                   volumeUUID: ScanCache.volumeUUID(of: root.path))
         cacheRequest += 1
-        let req = cacheRequest
+        let req = cacheRequest, key = root.path
+        cacheLatest.withLock { $0[key] = req }
         Self.ioQueue.async { [weak self] in
-            let latest = DispatchQueue.main.sync { self?.cacheRequest ?? req }
-            guard latest == req else { return }               // a newer save is queued
+            if let self, self.cacheLatest.withLock({ $0[key] }) != req { return }   // a newer save of this path is queued
             let raw = Node.treeLock.withLock { ScanCache.serialize(root) }
             ScanCache.write(raw, meta: meta)
             DispatchQueue.main.async { [weak self] in self?.refreshRecents() }
