@@ -173,7 +173,9 @@ enum ScanCache {
                 n.modified = t.isFinite ? Date(timeIntervalSince1970: t) : .distantPast
                 let count = Int(get(UInt32.self))
                 // Every child needs at least 31 bytes, so a larger count can only be corruption.
-                guard ok, n.allocated >= 0, n.logical >= 0, count <= (buf.count - i) / 31 else { ok = false; return nil }
+                guard ok, n.allocated >= 0, n.logical >= 0,
+                      (n.isDirectory || count == 0),
+                      count <= (buf.count - i) / 31 else { ok = false; return nil }
                 if !n.isDirectory { n.fileCount = 1 }
                 n.children.reserveCapacity(count)
                 return (n, count)

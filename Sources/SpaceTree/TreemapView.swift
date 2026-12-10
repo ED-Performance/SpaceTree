@@ -178,6 +178,8 @@ enum TreemapLayout {
     }
 
     static func squarify(_ values: [Double], in rect: CGRect) -> [CGRect] {
+        guard rect.width > 0, rect.height > 0,
+              values.allSatisfy({ $0.isFinite && $0 > 0 }) else { return [] }
         var result: [CGRect] = []
         var r = rect
         var i = 0

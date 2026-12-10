@@ -17,6 +17,11 @@ import Testing
             for b in rects[(i + 1)...] { #expect(a.intersection(b).width * a.intersection(b).height < 0.01) }
         }
     }
+
+    @Test func squarifyRejectsInvalidInput() {
+        let bad = TreemapLayout.squarify([100, .nan, -10], in: CGRect(x: 0, y: 0, width: 200, height: 0))
+        #expect(bad.isEmpty)
+    }
 }
 
 @Suite struct NodeTests {
@@ -49,6 +54,33 @@ import Testing
         // Corrupt input must be rejected, not crash.
         var bad = ScanCache.serialize(root); bad.removeLast(3)
         #expect(ScanCache.parse(Data(bad), meta: meta) == nil)
+    }
+
+    @Test func cacheRejectsFileNodeWithChildren() {
+        var raw: [UInt8] = Array("STC1".utf8)
+        func put<T>(_ v: T) { withUnsafeBytes(of: v) { raw.append(contentsOf: $0) } }
+
+        // Root: marked as file (flags 0) but claims one child.
+        put(UInt16(4).littleEndian)
+        raw.append(contentsOf: Array("root".utf8))
+        raw.append(0)
+        put(Int64(1).littleEndian)
+        put(Int64(1).littleEndian)
+        put(Date().timeIntervalSince1970.bitPattern.littleEndian)
+        put(UInt32(1).littleEndian)
+
+        // Child file.
+        put(UInt16(5).littleEndian)
+        raw.append(contentsOf: Array("child".utf8))
+        raw.append(0)
+        put(Int64(1).littleEndian)
+        put(Int64(1).littleEndian)
+        put(Date().timeIntervalSince1970.bitPattern.littleEndian)
+        put(UInt32(0).littleEndian)
+
+        let meta = ScanCache.Meta(path: "/tmp/x", name: "root", date: Date(), volumeURL: nil,
+                                  files: 0, bytes: 0, denied: 0, duration: 0)
+        #expect(ScanCache.parse(Data(raw), meta: meta) == nil)
     }
 }
 
