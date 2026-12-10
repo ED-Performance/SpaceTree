@@ -254,7 +254,9 @@ final class AppModel {
         let gen = generation, req = showRequest
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let meta = ScanCache.allMetas().first(where: { $0.path == p }),
-                  FileManager.default.fileExists(atPath: meta.path) else { return }
+                  FileManager.default.fileExists(atPath: meta.path),
+                  meta.volumeUUID == nil || meta.volumeUUID == ScanCache.volumeUUID(of: meta.path)   // same disk, not just same name
+            else { return }
             DispatchQueue.main.async {
                 // Anything the user opened meanwhile wins over the restored result.
                 guard let self, self.generation == gen, self.showRequest == req,
