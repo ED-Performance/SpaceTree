@@ -203,7 +203,6 @@ final class AppModel {
                 guard let self, self.showRequest == req, self.generation == gen else { return }
                 self.pendingFocus = nil          // an earlier pick inside the scan is superseded
                 if let n = self.root?.find(path: self.mapped(path)) {
-                    self.cancelCacheLoad()
                     self.navigate(to: n)
                 } else if self.isScanning, self.isInScan(path) {
                     self.pendingFocus = path     // not attached yet: go there once its subtree arrives
@@ -486,7 +485,7 @@ final class AppModel {
     /// table) is opened in place instead of rescanned, which would drop the analysis, undo and collector.
     func openDropped(_ path: String) {
         let real = Self.realPath(path)
-        if let n = root?.find(path: mapped(real)), n.isDirectory { cancelCacheLoad(); navigate(to: n); return }
+        if let n = root?.find(path: mapped(real)), n.isDirectory { navigate(to: n); return }
         if isScanning, isInScan(real) { pendingFocus = real; return }   // as in show(): keep the scan running
         openCustom(path)
     }
@@ -622,9 +621,11 @@ final class AppModel {
 
     // MARK: Navigation
 
-    /// Every navigation supersedes a pending pick inside the running scan.
+    /// Every navigation supersedes a pending pick inside the running scan and a running cache load
+    /// (a late load must not replace the tree the user is moving around in).
     func navigate(to n: Node) {
         pendingFocus = nil
+        cancelCacheLoad()
         if n.isDirectory { DrillDownTip().invalidate(reason: .actionPerformed) }
         let target = n.isDirectory ? n : (n.parent ?? n)
         guard target !== focus else { selection = [n]; return }
@@ -636,12 +637,14 @@ final class AppModel {
     func goBack() {
         guard let b = back.popLast() else { return }
         pendingFocus = nil
+        cancelCacheLoad()
         if let f = focus { forward.append(f) }
         focus = b; selection = []
     }
     func goForward() {
         guard let f = forward.popLast() else { return }
         pendingFocus = nil
+        cancelCacheLoad()
         if let c = focus { back.append(c) }
         focus = f; selection = []
     }
