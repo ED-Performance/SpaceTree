@@ -113,6 +113,8 @@ final class AppModel {
     var snapshotCount: Int?
     private var scanner: Scanner?
     private var scanningPath = ""
+    /// `scanningPath` resolved the way the scanner resolves it (symlinks, "/" as the Data volume).
+    private var scanningBase = ""
     private var ticker: Timer?
 
     var selectedNode: Node? { selection.count == 1 ? selection.first : nil }
@@ -209,7 +211,14 @@ final class AppModel {
     private var pendingFocus: String?
 
     private func isInScan(_ path: String) -> Bool {
-        let base = root?.path ?? scanningPath, p = mapped(path)
+        // Before the scan root arrives, compare with the resolved scan path (as Scanner.begin
+        // resolves it): picks are resolved too, and the boot volume is scanned as its Data volume.
+        Self.scan(base: root?.path ?? scanningBase, covers: path)
+    }
+
+    /// Whether a scan rooted at `base` (resolved) contains the resolved `path`.
+    nonisolated static func scan(base: String, covers path: String) -> Bool {
+        let p = base == "/System/Volumes/Data" && !path.hasPrefix(base) ? base + path : path
         // Other disks under /Volumes are never part of a scan of the boot volume.
         let onOtherDisk = { (q: String) in q == "/Volumes" || q.hasPrefix("/Volumes/") }
         if onOtherDisk(path) && !onOtherDisk(base) { return false }
@@ -447,7 +456,9 @@ final class AppModel {
     /// A folder dropped on the window: one inside the current analysis (e.g. a row dragged from the
     /// table) is opened in place instead of rescanned, which would drop the analysis, undo and collector.
     func openDropped(_ path: String) {
-        if let n = root?.find(path: mapped(Self.realPath(path))), n.isDirectory { navigate(to: n); return }
+        let real = Self.realPath(path)
+        if let n = root?.find(path: mapped(real)), n.isDirectory { navigate(to: n); return }
+        if isScanning, isInScan(real) { pendingFocus = real; return }   // as in show(): keep the scan running
         openCustom(path)
     }
 
@@ -472,6 +483,10 @@ final class AppModel {
         resultIsComplete = false
         resultFromCache = false
         scanningPath = path
+        scanningBase = Self.realPath(path)
+        if scanningBase == "/" && FileManager.default.fileExists(atPath: "/System/Volumes/Data") {
+            scanningBase = "/System/Volumes/Data"
+        }
         if let old = root { Self.discard(old) }  // free big trees off-main, after pending saves of it
         refreshVolumes()
         let s = Scanner()

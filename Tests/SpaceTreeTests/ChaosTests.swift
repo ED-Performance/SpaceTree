@@ -195,6 +195,24 @@ private extension Node {
     }
 }
 
+@Suite struct ScanCoverageTests {
+    @Test func bootVolumeScanCoversFirmlinkedPaths() {
+        let data = "/System/Volumes/Data"
+        #expect(AppModel.scan(base: data, covers: "/Users/me/Documents"))
+        #expect(AppModel.scan(base: data, covers: data + "/Users/me"))
+        #expect(AppModel.scan(base: data, covers: data))
+        #expect(!AppModel.scan(base: data, covers: "/Volumes/Stick/x"))
+    }
+
+    @Test func folderScanCoversOnlyItsOwnPaths() {
+        #expect(AppModel.scan(base: "/Users/me", covers: "/Users/me/a"))
+        #expect(AppModel.scan(base: "/Users/me", covers: "/Users/me"))
+        #expect(!AppModel.scan(base: "/Users/me", covers: "/Users/meX"))
+        #expect(!AppModel.scan(base: "/Users/me", covers: "/Users"))
+        #expect(AppModel.scan(base: "/Volumes/Stick", covers: "/Volumes/Stick/a"))
+    }
+}
+
 @Suite struct DeepTreeTests {
     /// 20 000 nested folders on a thread with the 512 KB stack that background tasks get.
     @Test func deepChainsDontOverflowTheStack() {
