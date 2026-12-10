@@ -134,6 +134,21 @@ private extension Node {
             #expect(!p(s), "\(s) should be trashable")
         }
     }
+
+    @Test func symlinkedHomeIsResolved() throws {
+        // Not under /private (all of which is protected anyway), so the symlink is what matters.
+        let base = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent(".build/spacetree-home-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: base) }
+        let real = base.appendingPathComponent("real"), link = base.appendingPathComponent("link")
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let realHome = AppModel.realPath(real.path)
+        for s in [realHome, realHome + "/Documents", realHome + "/Library/Keychains"] {
+            #expect(AppModel.isProtected(s, home: link.path, appPath: app), "\(s) must be protected")
+        }
+        #expect(!AppModel.isProtected(realHome + "/Downloads/big.dmg", home: link.path, appPath: app))
+    }
 }
 
 @Suite struct DeepTreeTests {

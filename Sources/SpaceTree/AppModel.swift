@@ -551,8 +551,14 @@ final class AppModel {
 
     /// Folders that must never be trashed from here: system locations, the user's own top-level
     /// folders, anything that contains the home folder, the Trash or SpaceTree itself.
+    /// Home and app path are also checked in resolved form: the home folder may be a symlink.
     nonisolated static func isProtected(_ rawPath: String, home: String = NSHomeDirectory(),
                                         appPath: String = Bundle.main.bundlePath) -> Bool {
+        let homes = Set([home, realPath(home)]), apps = Set([appPath, realPath(appPath)])
+        return homes.contains { h in apps.contains { a in isProtected(rawPath, resolvedHome: h, appPath: a) } }
+    }
+
+    private nonisolated static func isProtected(_ rawPath: String, resolvedHome home: String, appPath: String) -> Bool {
         var p = rawPath
         if p.hasPrefix("/System/Volumes/Data/") { p = String(p.dropFirst("/System/Volumes/Data".count)) }
         while p.count > 1 && p.hasSuffix("/") { p.removeLast() }
