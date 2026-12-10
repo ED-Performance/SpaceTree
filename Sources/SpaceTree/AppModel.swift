@@ -813,20 +813,31 @@ final class AppModel {
         }
     }
 
+    /// Bumped per refresh: an older, slower refresh never overwrites a newer result.
+    @ObservationIgnored private var recentsRequest = 0
+    @ObservationIgnored private var volumesRequest = 0
+
     func refreshRecents() {
+        recentsRequest += 1
+        let req = recentsRequest
         Task.detached(priority: .utility) {
             ScanCache.pruneMissing()
             let m = ScanCache.allMetas().sorted { $0.date > $1.date }
-            await MainActor.run { [weak self] in self?.recents = m }
+            await MainActor.run { [weak self] in
+                guard let self, self.recentsRequest == req else { return }
+                self.recents = m
+            }
         }
     }
 
     /// Volume metadata can stall on network mounts: never query it on the main thread.
     func refreshVolumes() {
+        volumesRequest += 1
+        let req = volumesRequest
         Task.detached(priority: .utility) {
             let v = VolumeInfo.all()
             await MainActor.run { [weak self] in
-                guard let self else { return }
+                guard let self, self.volumesRequest == req else { return }
                 self.volumes = v
                 if let r = self.rootVolume { self.rootVolume = v.first { $0.url == r.url } ?? r }
             }
