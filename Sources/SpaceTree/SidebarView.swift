@@ -24,7 +24,8 @@ struct SidebarView: View {
                         Label {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(m.name).lineLimit(1)
-                                Text(m.date.formatted(.relative(presentation: .named)))
+                                // Reads the clock so it stays current; never "in 3 hours" after a clock change.
+                                Text(min(m.date, model.clock).formatted(.relative(presentation: .named)))
                                     .font(.caption2).foregroundStyle(.secondary)
                             }
                         } icon: { Image(systemName: "clock.arrow.circlepath") }
