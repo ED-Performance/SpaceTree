@@ -284,3 +284,4 @@
 "Files: %@, folders: %@" = "Dateien: %1$@, Ordner: %2$@";
 "“%@” wasn’t restored: The item in the Trash is no longer the one SpaceTree moved there." = "„%@“ wurde nicht wiederhergestellt: Im Papierkorb liegt nicht mehr das Objekt, das SpaceTree dorthin verschoben hat.";
 "Some folders couldn’t be read (no permission)." = "Einige Ordner waren nicht lesbar (keine Berechtigung).";
+"Top in %@" = "Größte in %@";

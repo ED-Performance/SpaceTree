@@ -30,7 +30,7 @@ struct SpaceWidgetView: View {
                 HStack(spacing: 16) { UsageRing(snap: snap, diameter: 104); volumeStats }
                 CapacityBar(snap: snap).frame(height: 10)
                 Divider()
-                itemList(count: 3)
+                itemList(count: 3, captioned: true)
                 Spacer(minLength: 0)
                 footer
             }
@@ -79,7 +79,7 @@ struct SpaceWidgetView: View {
                 UsageRing(snap: snap, diameter: 112)
                 VStack(alignment: .leading, spacing: 7) {
                     WidgetHeader(symbol: "internaldrive", title: snap.volumeName)
-                    itemList(count: 3)
+                    itemList(count: 3, captioned: true)
                     Spacer(minLength: 0)
                 }
             }
@@ -87,7 +87,7 @@ struct SpaceWidgetView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 16) { UsageRing(snap: snap, diameter: 96); volumeStats }
                 Divider()
-                itemList(count: 4)
+                itemList(count: 4, captioned: true)
                 if !snap.types.isEmpty { TypeStrip(snap: snap) }
                 Spacer(minLength: 0)
                 footer
@@ -117,7 +117,13 @@ struct SpaceWidgetView: View {
         }
     }
 
-    @ViewBuilder private func itemList(count: Int) -> some View {
+    /// `captioned`: the list sits below the startup disk's name; if the analysis is of something
+    /// else (another disk or a folder), say so.
+    @ViewBuilder private func itemList(count: Int, captioned: Bool = false) -> some View {
+        if captioned, !snap.top.isEmpty, let name = snap.analysisName, name != snap.volumeName {
+            Text(String(localized: "Top in \(name)"))
+                .font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+        }
         if snap.top.isEmpty {
             Text("Open SpaceTree and analyze a disk to see what takes up space.")
                 .font(.caption).foregroundStyle(.secondary)
