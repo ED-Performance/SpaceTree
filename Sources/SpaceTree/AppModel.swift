@@ -277,7 +277,7 @@ final class AppModel {
                 self.rootVolume = volume ?? self.volumes.first { $0.scanPath == meta.path }
                 self.resetCollector(forRoot: meta.path)
                 self.root = node; self.focus = node
-                self.back = []; self.forward = []; self.selection = []; self.lastTrashed = []
+                self.back = []; self.forward = []; self.selection = []; self.setLastTrashed([])
                 self.scannedFiles = meta.files; self.scannedBytes = meta.bytes
                 self.deniedCount = meta.denied; self.scanDuration = meta.duration
                 self.scanHadFullDiskAccess = meta.hadFullDiskAccess ?? false
@@ -524,7 +524,7 @@ final class AppModel {
         root = nil; focus = nil; back = []; forward = []; selection = []
         scannedFiles = 0; scannedBytes = 0; deniedCount = 0; currentPath = path
         resultDate = nil
-        lastTrashed = []
+        setLastTrashed([])
         isScanning = true
         scanStarted = Date()
         scanHadFullDiskAccess = FullDiskAccess.isGranted
@@ -805,11 +805,21 @@ final class AppModel {
                 trashError = String(localized: "“\(n.name)” couldn’t be moved to the Trash: \(error.localizedDescription)")
             }
         }
-        if !batch.isEmpty { lastTrashed = batch }
+        if !batch.isEmpty { setLastTrashed(batch) }
         scheduleSave()
         Node.sorter = ChildSorter(order: sortOrder)
         refreshVolumes()
         version += 1
+    }
+
+    /// Replaces the undo list. Trashed subtrees that can't come back any more are detached and
+    /// may be deep: free them off main without recursive deinit (restored ones are in the tree).
+    private func setLastTrashed(_ new: [Trashed]) {
+        let old = lastTrashed
+        lastTrashed = new
+        for t in old where t.node.parent == nil && !new.contains(where: { $0.node === t.node }) {
+            Self.discard(t.node)
+        }
     }
 
     var canUndoTrash: Bool { !lastTrashed.isEmpty }
@@ -841,7 +851,7 @@ final class AppModel {
                 failed.append(t)
             }
         }
-        lastTrashed = failed.reversed()
+        setLastTrashed(failed.reversed())
         selection = restored
         scheduleSave()
         Node.sorter = ChildSorter(order: sortOrder)
