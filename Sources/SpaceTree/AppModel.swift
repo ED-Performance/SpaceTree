@@ -608,7 +608,8 @@ final class AppModel {
         version += 1
         if let root, resultIsComplete { UserDefaults.standard.set(root.path, forKey: "lastRoot") }
         saveCache()
-        Notifier.scanFinished(name: root?.name ?? "", size: root?.allocated ?? 0, duration: scanDuration)
+        // An incomplete result already shows its error: never announce it as a finished analysis.
+        if resultIsComplete { Notifier.scanFinished(name: root?.name ?? "", size: root?.allocated ?? 0, duration: scanDuration) }
     }
 
     func stop() {
