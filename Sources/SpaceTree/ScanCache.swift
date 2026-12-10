@@ -48,7 +48,8 @@ enum ScanCache {
         }
     }
 
-    private static let magic: [UInt8] = Array("STC1".utf8)
+    /// STC2: 1.1.1 caches (STC1) could be partial and lack the hardlink flag; they are rescanned.
+    static let magic: [UInt8] = Array("STC2".utf8)
     private static let keep = 8
 
     static var directory: URL {

@@ -54,10 +54,13 @@ import Testing
         // Corrupt input must be rejected, not crash.
         var bad = ScanCache.serialize(root); bad.removeLast(3)
         #expect(ScanCache.parse(Data(bad), meta: meta) == nil)
+        // Caches written by 1.1.1 (STC1) are rejected and rescanned.
+        var old = ScanCache.serialize(root); old.replaceSubrange(0..<4, with: Array("STC1".utf8))
+        #expect(ScanCache.parse(Data(old), meta: meta) == nil)
     }
 
     @Test func cacheRejectsFileNodeWithChildren() {
-        var raw: [UInt8] = Array("STC1".utf8)
+        var raw: [UInt8] = ScanCache.magic
         func put<T>(_ v: T) { withUnsafeBytes(of: v) { raw.append(contentsOf: $0) } }
 
         // Root: marked as file (flags 0) but claims one child.
