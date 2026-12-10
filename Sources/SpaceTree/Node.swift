@@ -148,8 +148,10 @@ final class Node: Identifiable, Hashable, @unchecked Sendable {
         p.children.removeAll { $0 === self }
         var a: Node? = p
         while let n = a {
-            n.allocated -= allocated
-            n.logical -= logical
+            // A total clamped at .max (absurd sparse files) can't be subtracted from: rebuild it from the
+            // children (bottom-up, so they are final). Otherwise never let it drop below zero.
+            n.allocated = n.allocated == .max ? n.children.sizeSum(\.allocated) : max(0, n.allocated - allocated)
+            n.logical = n.logical == .max ? n.children.sizeSum(\.logical) : max(0, n.logical - logical)
             n.fileCount -= fileCount
             n.dirCount -= dirCount + (isDirectory ? 1 : 0)
             a = n.parent

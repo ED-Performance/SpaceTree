@@ -109,6 +109,9 @@ func formatBytes(_ b: Int64, binary: Bool) -> String {
     let units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"]
     var v = Double(b), i = 0
     while abs(v) >= 1024 && i < units.count - 1 { v /= 1024; i += 1 }
-    let digits = i < 2 ? 0 : i == 2 ? 1 : 2
+    var digits = i < 2 ? 0 : i == 2 ? 1 : 2
+    // Rounding can reach 1024 (1,048,575 B → "1024 KiB"): move up a unit instead.
+    let scale = pow(10, Double(digits))
+    if abs((v * scale).rounded() / scale) >= 1024 && i < units.count - 1 { v /= 1024; i += 1; digits = i == 2 ? 1 : 2 }
     return v.formatted(.number.precision(.fractionLength(0...digits)).grouping(.never)) + " " + units[i]
 }

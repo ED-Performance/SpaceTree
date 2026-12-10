@@ -309,3 +309,21 @@ private extension Node {
         #expect(ok)
     }
 }
+
+@Suite struct SaturationTests {
+    @Test func detachingFromAClampedFolderNeverTrapsOrGoesNegative() {
+        let root = Node(name: "root", parent: nil, isDirectory: true)
+        let kids = (0..<3).map { i -> Node in
+            let n = Node(name: "f\(i)", parent: nil, isDirectory: false); n.logical = .max - 1; n.allocated = 4096; return n
+        }
+        for k in kids { k.attach(to: root) }
+        #expect(root.logical == .max)
+        for k in kids { k.detach() }
+        #expect(root.logical >= 0 && root.allocated >= 0)
+    }
+
+    @Test func binaryUnitsRollOverInsteadOfShowing1024() {
+        #expect(formatBytes(1_048_575, binary: true).hasSuffix("MiB"))
+        #expect(formatBytes(1_073_741_823, binary: true).hasSuffix("GiB"))
+    }
+}

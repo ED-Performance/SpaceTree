@@ -646,7 +646,8 @@ final class AppModel {
         saveCache()
         // An incomplete result already shows its error: never announce it as a finished analysis.
         if resultIsComplete { Notifier.scanFinished(name: root?.name ?? "", size: root?.allocated ?? 0, duration: scanDuration) }
-        if let p = missed { show(path: p, name: FileManager.default.displayName(atPath: p), volume: nil) }
+        // Don't swap the tree under work the user has started meanwhile (collected items, undoable trash).
+        if let p = missed, collected.isEmpty, lastTrashed.isEmpty { show(path: p, name: FileManager.default.displayName(atPath: p), volume: nil) }
     }
 
     func stop() {
@@ -666,6 +667,8 @@ final class AppModel {
     /// Every navigation supersedes a pending pick inside the running scan and a running cache load
     /// (a late load must not replace the tree the user is moving around in).
     func navigate(to n: Node) {
+        // Views can briefly hold nodes of a replaced tree (treemap cells, search rows): never focus those.
+        guard let root, n === root || n.isDescendant(of: root) else { return }
         pendingFocus = nil
         cancelCacheLoad()
         if n.isDirectory { DrillDownTip().invalidate(reason: .actionPerformed) }
