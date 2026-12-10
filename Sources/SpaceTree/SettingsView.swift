@@ -63,7 +63,9 @@ struct GeneralSettings: View {
         .onChange(of: sizeMode) { model.applySettings() }
         .onChange(of: units) { model.applySettings() }
         // Saving off: the widget's copy of the analysis is a saved analysis too.
-        .onChange(of: cacheScans) { _, on in if !on { model.clearSavedData(widgetOnly: true) } }
+        .onChange(of: cacheScans) { _, on in
+            if on { model.savingEnabled() } else { model.clearSavedData(widgetOnly: true) }
+        }
         .task(id: model.recents.map(\.date)) {
             cacheSize = await Task.detached(priority: .utility) { ScanCache.totalSize }.value
         }

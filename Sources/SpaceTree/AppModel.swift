@@ -164,7 +164,14 @@ final class AppModel {
         Fmt.units = Units(rawValue: d.string(forKey: "units") ?? "") ?? .decimal
         Node.sorter = ChildSorter(order: sortOrder)
         version += 1
-        exportWidget()   // units / size mode changed: the widget shows the same numbers as the app
+        // Units / size mode changed: the widget shows the same numbers as the app. Without an
+        // analysis to export, the widget still gets the units.
+        if ScanCache.isEnabled, root != nil, !isScanning, resultIsComplete {
+            exportWidget()
+        } else {
+            let preset = WidgetPreset(rawValue: UserDefaults.standard.string(forKey: "widgetPreset") ?? "") ?? .overview
+            Self.writeWidgetPreset(preset, binaryUnits: Fmt.units == .binary) {}
+        }
     }
 
     // MARK: Scanning
@@ -357,6 +364,9 @@ final class AppModel {
         }
     }
 
+    /// "Save Analyses" turned back on: save the analysis shown now and hand it to the widget.
+    func savingEnabled() { saveCache() }
+
     private func saveCache() {
         exportWidget()
         guard ScanCache.isEnabled, let root, !isScanning, resultIsComplete else { return }
@@ -381,13 +391,19 @@ final class AppModel {
 
     /// Deletes the widget's copy of the analysis and, unless `widgetOnly`, all saved analyses.
     /// Runs on ioQueue behind any queued write, which is superseded first so it can't re-create them.
+    /// The widget keeps its preset and units (only the analysis goes).
     func clearSavedData(widgetOnly: Bool = false, done: (@MainActor (Int64) -> Void)? = nil) {
         pendingSave?.cancel(); pendingSave = nil
         widgetLatest.add(1, ordering: .relaxed)
         if !widgetOnly { cacheLatest.withLock { $0.removeAll() } }
+        let binary = Fmt.units == .binary
         Self.ioQueue.async { [weak self] in
             if !widgetOnly { ScanCache.clear() }
-            try? FileManager.default.removeItem(at: WidgetSnapshot.fileURL)
+            var s = WidgetSnapshot()
+            s.preset = WidgetPreset(rawValue: UserDefaults.standard.string(forKey: "widgetPreset") ?? "") ?? .overview
+            s.binaryUnits = binary
+            s.refreshStartupVolume()
+            s.save()
             WidgetCenter.shared.reloadAllTimelines()
             let size = ScanCache.totalSize
             DispatchQueue.main.async {
