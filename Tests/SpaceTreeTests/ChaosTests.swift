@@ -121,7 +121,8 @@ private extension Node {
                   "/Users/tester/Library", "/Users/tester/Documents", "/Users/tester/Downloads/",
                   "/Users/tester/.Trash", "/Users/tester/Applications", "/System/Volumes/Data",
                   "/Users/tester/Library/Mobile Documents", "/Users/tester/Library/Keychains",
-                  "/Users/tester/Library/Containers", "/private/var/folders/xy/abc", "/private/tmp/x"] {
+                  "/Users/tester/Library/Containers", "/private/var/folders/xy/abc", "/private/tmp/x",
+                  app, app + "/Contents/MacOS/SpaceTree", "/System/Volumes/Data\(app)"] {
             #expect(p(s), "\(s) must be protected")
         }
     }

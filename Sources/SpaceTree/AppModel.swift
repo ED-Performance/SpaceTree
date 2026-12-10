@@ -528,7 +528,7 @@ final class AppModel {
                        "/Library/Application Support", "/Library/Containers", "/Library/Group Containers",
                        "/Library/Preferences", "/Library/Mail", "/Library/Messages", "/Library/Accounts",
                        "/Library/Calendars", "/Library/Safari", "/Library/LaunchAgents"].map { home + $0 }
-        if system.contains(p) || account.contains(p) { return true }
+        if system.contains(p) || account.contains(p) || p == appPath || p.hasPrefix(appPath + "/") { return true }
         // Everything below /private (var, tmp, etc, including other apps' temporary folders) is the system's.
         if p.hasPrefix("/private/") { return true }
         let contains = { (inner: String) in inner.hasPrefix(p == "/" ? "/" : p + "/") }
@@ -712,4 +712,3 @@ final class AppModel {
         return Array(out.prefix(limit))
     }
 }
-
