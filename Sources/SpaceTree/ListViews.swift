@@ -132,7 +132,7 @@ struct TypesView: View {
     }
 
     private func content(_ stats: [AppModel.TypeStat]) -> some View {
-        let total = max(stats.reduce(0) { $0 + $1.bytes }, 1)
+        let total = max(stats.reduce(Int64(0)) { $0.satAdd($1.bytes) }, 1)
         let center = hovered.flatMap { h in stats.first { $0.category == h } }
         return HStack(spacing: 40) {
             Chart(stats) { s in

@@ -139,7 +139,7 @@ struct SpaceWidgetView: View {
     }
 
     private func typeLegend(count: Int) -> some View {
-        let total = Double(max(snap.types.reduce(0) { $0 + $1.bytes }, 1))
+        let total = Double(max(snap.types.reduce(Int64(0)) { $0.satAdd($1.bytes) }, 1))
         return VStack(alignment: .leading, spacing: 6) {
             ForEach(snap.types.prefix(count), id: \.self) { t in
                 let c = Category(rawValue: t.category) ?? .other
@@ -288,7 +288,7 @@ struct TypeDonut: View {
         .chartLegend(.hidden)
         .chartBackground { _ in
             if showTotal {
-                Text(bytes(snap.types.reduce(0) { $0 + $1.bytes }))
+                Text(bytes(snap.types.reduce(Int64(0)) { $0.satAdd($1.bytes) }))
                     .font(.system(.caption, design: .rounded).weight(.bold))
                     .minimumScaleFactor(0.6).lineLimit(1).padding(14)
             }
@@ -299,7 +299,7 @@ struct TypeDonut: View {
 struct TypeStrip: View {
     let snap: WidgetSnapshot
     var body: some View {
-        let total = Double(max(snap.types.reduce(0) { $0 + $1.bytes }, 1))
+        let total = Double(max(snap.types.reduce(Int64(0)) { $0.satAdd($1.bytes) }, 1))
         VStack(alignment: .leading, spacing: 6) {
             GeometryReader { g in
                 HStack(spacing: 1.5) {

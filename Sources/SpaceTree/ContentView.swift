@@ -46,7 +46,7 @@ struct ContentView: View {
 
     private var trashTitle: String {
         let n = model.pendingTrash
-        let size = Fmt.bytes(n.reduce(0) { $0 + $1.displaySize })
+        let size = Fmt.bytes(n.sizeSum(\.displaySize))
         return n.count == 1 ? String(localized: "Move “\(n[0].name)” (\(size)) to the Trash?") : String(localized: "Move \(n.count) items (\(size)) to the Trash?")
     }
 }
@@ -411,7 +411,7 @@ struct PathBar: View {
                 .padding(.horizontal, 12)
             }
             if let s = model.selection.count > 1 ? model.selection : nil {
-                Text("\(s.count) selected · \(Fmt.bytes(s.reduce(0) { $0 + $1.displaySize }))")
+                Text("\(s.count) selected · \(Fmt.bytes(s.sizeSum(\.displaySize)))")
                     .foregroundStyle(.secondary).padding(.trailing, 12).monospacedDigit()
             } else if !model.isScanning && model.scanDuration > 0 && model.focus?.parent == nil {
                 Text("Scanned in \(model.scanDuration.formatted(.number.precision(.fractionLength(1)))) s")

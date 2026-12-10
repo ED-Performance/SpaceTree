@@ -66,7 +66,8 @@ extension Category {
             budget -= 1
             if budget < 0 { return (false, cache) }
             if c.isDirectory && !c.isPackage { return (true, cache || isCacheName(c.name)) }
-            bytes[of(c, inCache: cache), default: 0] += c.size(mode)
+            let k = of(c, inCache: cache)
+            bytes[k, default: 0] = bytes[k, default: 0].satAdd(c.size(mode))
             return (false, cache)
         }
         let c = bytes.max { $0.value < $1.value }?.key ?? .other

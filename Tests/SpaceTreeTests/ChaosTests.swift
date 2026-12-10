@@ -139,6 +139,26 @@ import Testing
         #expect(back.fileCount == 20)
         #expect(root.children.isEmpty)
     }
+
+    /// Huge sparse files must not overflow a folder's total (Int64 overflow traps).
+    @Test func hugeSparseFilesDontOverflowTotals() throws {
+        let base = try tempDir(); defer { cleanup(base) }
+        let size: off_t = (1 << 55) - 1
+        for i in 0..<300 {
+            let fd = open(base.appendingPathComponent("s\(i)").path, O_CREAT | O_WRONLY, 0o644)
+            #expect(fd >= 0)
+            #expect(ftruncate(fd, size) == 0)
+            close(fd)
+        }
+        let (root, _) = scan(base.path)
+        #expect(root.fileCount == 300)
+        #expect(root.logical == .max)
+        #expect(root.children.sizeSum { $0.logical } == .max)
+        let extra = Node(name: "x", parent: nil, isDirectory: false)
+        extra.logical = size
+        extra.attach(to: root)
+        #expect(root.logical == .max)
+    }
 }
 
 private extension Node {

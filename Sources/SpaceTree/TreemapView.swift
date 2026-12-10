@@ -173,7 +173,7 @@ enum TreemapLayout {
                                        into out: inout [TreemapCell]) {
         let items = (children ?? node.children).filter { $0.displaySize > 0 }.sorted { $0.displaySize > $1.displaySize }
         guard !items.isEmpty, rect.width >= minSide, rect.height >= minSide else { return }
-        let total = Double(items.reduce(0) { $0 + $1.displaySize })
+        let total = items.reduce(0.0) { $0 + Double($1.displaySize) }
         let area = Double(rect.width * rect.height)
         let values = items.map { Double($0.displaySize) / total * area }
         let rects = squarify(values, in: rect)

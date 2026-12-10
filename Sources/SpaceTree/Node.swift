@@ -119,8 +119,8 @@ final class Node: Identifiable, Hashable, @unchecked Sendable {
         p.children.sort { $0.allocated > $1.allocated }
         var a: Node? = p
         while let n = a {
-            n.allocated += allocated
-            n.logical += logical
+            n.allocated = n.allocated.satAdd(allocated)
+            n.logical = n.logical.satAdd(logical)
             n.fileCount += fileCount
             n.dirCount += dirCount + (isDirectory ? 1 : 0)
             a = n.parent
@@ -159,6 +159,11 @@ final class Node: Identifiable, Hashable, @unchecked Sendable {
 
     // MARK: Table sorting (column sort applied lazily per node, cached by generation)
     nonisolated(unsafe) static var sorter: ChildSorter?
+}
+
+extension Sequence where Element == Node {
+    /// Saturating sum of a size of each node.
+    func sizeSum(_ size: (Node) -> Int64) -> Int64 { reduce(Int64(0)) { $0.satAdd(size($1)) } }
 }
 
 enum SizeMode: String, CaseIterable, Identifiable {

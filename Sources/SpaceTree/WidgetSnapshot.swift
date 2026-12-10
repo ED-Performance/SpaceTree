@@ -91,3 +91,13 @@ struct WidgetSnapshot: Codable, Sendable {
                 .init(category: "images", bytes: 42_000_000_000), .init(category: "archives", bytes: 31_000_000_000),
                 .init(category: "other", bytes: 28_000_000_000), .init(category: "code", bytes: 19_000_000_000)])
 }
+
+// Shared with the widget extension (built from this file).
+extension Int64 {
+    /// Addition that clamps instead of trapping: sparse files can claim sizes near Int64.max,
+    /// and a few of them would overflow a folder's total.
+    func satAdd(_ x: Int64) -> Int64 {
+        let (r, o) = addingReportingOverflow(x)
+        return o ? (x > 0 ? .max : .min) : r
+    }
+}

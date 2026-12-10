@@ -211,8 +211,8 @@ final class Scanner: @unchecked Sendable {
 
     private func aggregate(_ node: Node) {
         for c in node.children {
-            node.allocated += c.allocated
-            node.logical += c.logical
+            node.allocated = node.allocated.satAdd(c.allocated)
+            node.logical = node.logical.satAdd(c.logical)
             node.fileCount += c.fileCount
             node.dirCount += c.dirCount + (c.isDirectory ? 1 : 0)
             if c.modified > node.modified { node.modified = c.modified }
@@ -267,7 +267,7 @@ final class Scanner: @unchecked Sendable {
             child.modified = Date(timespec: mtime)
             node.children.append(child)
             localFiles += 1
-            localBytes += alloc
+            localBytes = localBytes.satAdd(alloc)
         }
 
         /// Plain lstat of one entry, used when the bulk listing can't give us everything we need.

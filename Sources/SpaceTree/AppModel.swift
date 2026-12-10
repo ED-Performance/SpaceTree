@@ -564,8 +564,8 @@ final class AppModel {
 
     private func attachScanned(_ child: Node, to root: Node) {
         root.children.append(child)
-        root.allocated += child.allocated
-        root.logical += child.logical
+        root.allocated = root.allocated.satAdd(child.allocated)
+        root.logical = root.logical.satAdd(child.logical)
         root.fileCount += child.fileCount
         root.dirCount += child.dirCount + 1
         if child.modified > root.modified { root.modified = child.modified }
@@ -671,7 +671,7 @@ final class AppModel {
         let set = Set(nodes)
         return nodes.filter { n in !n.lineage.dropLast().contains { set.contains($0) } }
     }
-    var collectedSize: Int64 { collectedNodes.reduce(0) { $0 + $1.displaySize } }
+    var collectedSize: Int64 { collectedNodes.sizeSum(\.displaySize) }
     func isCollected(_ n: Node) -> Bool { !collectedSet.isEmpty && collectedSet.contains(n.path) }
 
     func toggleCollect(_ nodes: [Node]) {
@@ -707,7 +707,7 @@ final class AppModel {
             trashError = String(localized: "SpaceTree doesn’t move system or account folders to the Trash: \(names)")
         }
         guard !nodes.isEmpty else { return }
-        let bytes = nodes.reduce(Int64(0)) { $0 + $1.allocated }
+        let bytes = nodes.sizeSum(\.allocated)
         let items = nodes.reduce(0) { $0 + $1.itemCount + 1 }
         var note: String?
         if resultFromCache, let d = resultDate.map({ min($0, Date()) }) {
@@ -948,7 +948,7 @@ final class AppModel {
         n.walk(Category.isCacheName(n.name)) { c, cache in
             if c.isDirectory && !c.isPackage { return (true, cache || Category.isCacheName(c.name)) }
             let cat = Category.of(c, inCache: cache)
-            bytes[cat, default: 0] += c.displaySize
+            bytes[cat, default: 0] = bytes[cat, default: 0].satAdd(c.displaySize)
             counts[cat, default: 0] += c.isPackage ? 1 : c.fileCount
             return (false, cache)
         }
