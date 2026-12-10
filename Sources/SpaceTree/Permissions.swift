@@ -1,6 +1,6 @@
 import AppKit
 import SwiftUI
-import UserNotifications
+@preconcurrency import UserNotifications
 
 // MARK: - Notifications
 
@@ -12,14 +12,13 @@ enum Notifier {
         guard !NSApp.isActive else { return }
         NSApp.requestUserAttention(.informationalRequest)
         guard duration > 8 else { return }
-        let center = UNUserNotificationCenter.current()
-        center.requestAuthorization(options: [.alert, .sound]) { ok, _ in
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { ok, _ in
             guard ok else { return }
             let c = UNMutableNotificationContent()
             c.title = String(localized: "Analysis Complete")
             c.body = String(localized: "\(name): \(Fmt.bytes(size)) scanned in \(Int(duration)) s.")
             c.sound = .default
-            center.add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
         }
     }
 }

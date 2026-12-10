@@ -189,9 +189,9 @@ final class AppModel {
         generation += 1
         let gen = generation
         isLoadingCache = true
-        Task.detached(priority: .userInitiated) { [weak self] in
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let node = ScanCache.load(meta)
-            await MainActor.run {
+            DispatchQueue.main.async {
                 guard let self, self.generation == gen else { return }   // a newer scan/load won
                 self.isLoadingCache = false
                 self.resultFromCache = true
