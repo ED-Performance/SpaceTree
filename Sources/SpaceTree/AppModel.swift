@@ -256,10 +256,11 @@ final class AppModel {
                 }
                 self.isLoadingCache = false
                 guard let node else {
-                    // Unreadable or damaged: forget it and scan what was asked for.
+                    // Unreadable, damaged or cleared meanwhile: forget it and scan what was asked for.
                     Self.ioQueue.async { ScanCache.remove(meta); DispatchQueue.main.async { self.refreshRecents() } }
-                    let p = focusPath ?? meta.path
-                    self.scan(path: p, name: focusPath.map { FileManager.default.displayName(atPath: $0) } ?? meta.name, volume: volume)
+                    // Restoring on launch asked for nothing: show the empty state, never start a full scan.
+                    guard let p = focusPath else { return }
+                    self.scan(path: p, name: FileManager.default.displayName(atPath: p), volume: volume)
                     return
                 }
                 // The cached tree doesn't contain the requested folder: scan it instead of showing the parent.
