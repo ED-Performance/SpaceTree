@@ -190,6 +190,8 @@ final class AppModel {
                 guard let self, self.showRequest == req, self.generation == gen else { return }
                 if let n = self.root?.find(path: self.mapped(path)) {
                     self.navigate(to: n)
+                } else if self.isScanning, self.isInScan(path) {
+                    self.pendingFocus = path     // not attached yet: go there once its subtree arrives
                 } else if let cached {
                     self.loadCached(cached, focusPath: path, volume: volume)
                 } else {
@@ -199,6 +201,16 @@ final class AppModel {
         }
     }
     private var showRequest = 0
+    /// Folder the user picked inside the running scan before its subtree was attached.
+    private var pendingFocus: String?
+
+    private func isInScan(_ path: String) -> Bool {
+        let base = root?.path ?? scanningPath, p = mapped(path)
+        // Other disks under /Volumes are never part of a scan of the boot volume.
+        let onOtherDisk = { (q: String) in q == "/Volumes" || q.hasPrefix("/Volumes/") }
+        if onOtherDisk(path) && !onOtherDisk(base) { return false }
+        return p == base || p.hasPrefix(base == "/" ? "/" : base + "/")
+    }
 
     nonisolated static func realPath(_ p: String) -> String {
         guard let r = realpath(p, nil) else { return p }
@@ -209,6 +221,7 @@ final class AppModel {
     func loadCached(_ meta: ScanCache.Meta, focusPath: String?, volume: VolumeInfo?) {
         flushPendingSave()   // the tree about to be replaced still has unsaved trash/undo changes
         stop()
+        pendingFocus = nil
         generation += 1
         let gen = generation
         isLoadingCache = true
@@ -396,6 +409,7 @@ final class AppModel {
         }
         flushPendingSave()   // the tree about to be replaced still has unsaved trash/undo changes
         stop()
+        pendingFocus = nil
         generation += 1
         isLoadingCache = false
         resultIsComplete = false
@@ -455,6 +469,7 @@ final class AppModel {
         root.dirCount += child.dirCount + 1
         if child.modified > root.modified { root.modified = child.modified }
         needsRefresh = true      // sort + redraw coalesced in tick() (10 Hz)
+        if let p = pendingFocus, let n = root.find(path: mapped(p)) { pendingFocus = nil; navigate(to: n) }
     }
 
     private func tick() {
@@ -474,6 +489,7 @@ final class AppModel {
         tick()
         ticker?.invalidate(); ticker = nil
         isScanning = false
+        pendingFocus = nil       // never attached (vanished, excluded or another volume)
         scanDuration = Date().timeIntervalSince(scanStarted)
         resultDate = Date()
         resultFromCache = false
