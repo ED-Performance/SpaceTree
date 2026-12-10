@@ -207,6 +207,7 @@ final class AppModel {
     }
 
     func loadCached(_ meta: ScanCache.Meta, focusPath: String?, volume: VolumeInfo?) {
+        flushPendingSave()   // the tree about to be replaced still has unsaved trash/undo changes
         stop()
         generation += 1
         let gen = generation
@@ -276,7 +277,8 @@ final class AppModel {
     nonisolated static func discard(_ old: Node) {
         ioQueue.async { Node.treeLock.withLock { Node.releaseIteratively(old) } }
     }
-    private var widgetRequest = 0
+    /// Newest widget export; read on ioQueue (also while holding treeLock) without a main hop.
+    private nonisolated let widgetLatest = Atomic<Int>(0)
     private var cacheRequest = 0
     /// Newest save request per analysed path: only a newer save of the same path supersedes one
     /// (a quick scan of another folder must not drop the pending save of a big volume).
@@ -286,8 +288,7 @@ final class AppModel {
     func exportWidget() {
         // widget.json lists the top folders: with "Save Analyses" off, nothing is written to disk.
         guard ScanCache.isEnabled, let root, !isScanning, resultIsComplete else { return }
-        widgetRequest += 1
-        let req = widgetRequest
+        let req = widgetLatest.add(1, ordering: .relaxed).newValue
         let binary = Fmt.units == .binary
         let name = root.name, date = resultDate ?? Date(), total = root.displaySize
         let top = root.children.sorted { $0.displaySize > $1.displaySize }.prefix(9).map {
@@ -295,9 +296,11 @@ final class AppModel {
                                 category: Category.of($0).rawValue)
         }
         Self.ioQueue.async { [weak self] in
-            let latest = DispatchQueue.main.sync { self?.widgetRequest ?? req }
-            guard latest == req else { return }               // a newer export is queued
-            let types = AppModel.typeStats(in: root).prefix(8)
+            // Checked again once the lock is ours: trash/undo may have queued a newer export meanwhile.
+            let isStale = { self.map { $0.widgetLatest.load(ordering: .relaxed) != req } ?? false }
+            guard !isStale(), let stats = Node.treeLock.withLock({ isStale() ? nil : AppModel.typeStatsLocked(in: root) })
+            else { return }                                   // a newer export is queued
+            let types = stats.prefix(8)
                 .map { WidgetSnapshot.TypeShare(category: $0.category.rawValue, bytes: $0.bytes) }
             var s = WidgetSnapshot()
             // Read the preset now, so a choice made in Settings meanwhile isn't overwritten.
@@ -322,11 +325,30 @@ final class AppModel {
         let req = cacheRequest, key = root.path
         cacheLatest.withLock { $0[key] = req }
         Self.ioQueue.async { [weak self] in
-            if let self, self.cacheLatest.withLock({ $0[key] }) != req { return }   // a newer save of this path is queued
-            let raw = Node.treeLock.withLock { ScanCache.serialize(root) }
+            let isStale = { self.map { $0.cacheLatest.withLock({ $0[key] }) != req } ?? false }
+            // A newer save of this path is queued (checked again once the lock is ours).
+            guard !isStale(), let raw = Node.treeLock.withLock({ isStale() ? nil : ScanCache.serialize(root) })
+            else { return }
             ScanCache.write(raw, meta: meta)
             DispatchQueue.main.async { [weak self] in self?.refreshRecents() }
         }
+    }
+
+    /// Trash/undo in quick succession: write cache and widget once, shortly after the last change
+    /// (each save walks the whole tree under treeLock, which trash/undo on main also need).
+    private var pendingSave: DispatchWorkItem?
+    private func scheduleSave() {
+        pendingSave?.cancel()
+        let w = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.flushPendingSave() } }
+        pendingSave = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: w)
+    }
+    /// Queues a debounced save now (before the tree is replaced, or on quit).
+    func flushPendingSave() {
+        guard let w = pendingSave else { return }
+        pendingSave = nil
+        w.cancel()
+        saveCache()
     }
 
     private func mapped(_ path: String) -> String { mapped(path, root: root) }
@@ -372,6 +394,7 @@ final class AppModel {
             trashError = String(localized: "“\(name)” isn’t available any more. It may have been ejected, moved or renamed.")
             return
         }
+        flushPendingSave()   // the tree about to be replaced still has unsaved trash/undo changes
         stop()
         generation += 1
         isLoadingCache = false
@@ -660,7 +683,7 @@ final class AppModel {
             }
         }
         if !batch.isEmpty { lastTrashed = batch }
-        saveCache()
+        scheduleSave()
         Node.sorter = ChildSorter(order: sortOrder)
         refreshVolumes()
         version += 1
@@ -697,7 +720,7 @@ final class AppModel {
         }
         lastTrashed = failed.reversed()
         selection = restored
-        saveCache()
+        scheduleSave()
         Node.sorter = ChildSorter(order: sortOrder)
         refreshVolumes()
         version += 1
@@ -769,7 +792,11 @@ final class AppModel {
     struct TypeStat: Identifiable { let category: Category; var bytes: Int64; var count: Int; var id: String { category.id } }
 
     nonisolated static func typeStats(in n: Node) -> [TypeStat] {
-        Node.treeLock.lock(); defer { Node.treeLock.unlock() }
+        Node.treeLock.withLock { typeStatsLocked(in: n) }
+    }
+
+    /// `typeStats` for callers that already hold `Node.treeLock`.
+    nonisolated static func typeStatsLocked(in n: Node) -> [TypeStat] {
         var bytes: [Category: Int64] = [:], counts: [Category: Int] = [:]
         n.walk(Category.isCacheName(n.name)) { c, cache in
             if c.isDirectory && !c.isPackage { return (true, cache || Category.isCacheName(c.name)) }
