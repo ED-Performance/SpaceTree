@@ -111,7 +111,12 @@ enum ScanCache {
         for m in allMetas() where !FileManager.default.fileExists(atPath: m.path) {
             // An unplugged external drive is not a deleted folder: keep its analysis.
             let parts = m.path.split(separator: "/")
-            if parts.first == "Volumes", parts.count > 1, !FileManager.default.fileExists(atPath: "/Volumes/\(parts[1])") { continue }
+            if parts.first == "Volumes", parts.count > 1 {
+                let mount = "/Volumes/\(parts[1])"
+                if !FileManager.default.fileExists(atPath: mount) { continue }
+                // Another disk with the same name is mounted there: says nothing about this one.
+                if let uuid = m.volumeUUID, uuid != volumeUUID(of: mount) { continue }
+            }
             remove(m)
         }
     }
