@@ -330,15 +330,22 @@ struct AccessBanner: View {
     @Environment(AppModel.self) private var model
     let count: Int
     var body: some View {
-        if !model.hasFullDiskAccess { missing }
+        // Full Disk Access advice only fits the startup disk; elsewhere it's plain file permissions.
+        if !onBootVolume { neutral }
+        else if !model.hasFullDiskAccess { missing }
         else if !model.scanHadFullDiskAccess { granted }
-        else { protectedBySystem }
+        else { neutral }
     }
 
-    /// Scanned with Full Disk Access and still denied: macOS protects these (SIP). No action helps.
-    private var protectedBySystem: some View {
-        Label(String(localized: "\(Fmt.count(count)) system folders are protected by macOS and can’t be read by any app."),
-              systemImage: "lock.shield")
+    private var onBootVolume: Bool {
+        if let v = model.rootVolume { return v.isRoot }
+        guard let p = model.root?.path else { return true }
+        return p != "/Volumes" && !p.hasPrefix("/Volumes/")
+    }
+
+    /// Denied with Full Disk Access, or on another volume: Full Disk Access advice wouldn't help.
+    private var neutral: some View {
+        Label(String(localized: "Some folders couldn’t be read (no permission)."), systemImage: "lock")
             .font(.caption).foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
