@@ -20,6 +20,8 @@ final class Node: Identifiable, Hashable, @unchecked Sendable {
     /// A file with more than one hard link (sizes are counted once, on the first link seen).
     var isHardlink = false
     var dominantCache: Category?
+    /// Size mode `dominantCache` was computed in (switching "Show Size As" invalidates it).
+    var dominantCacheMode: SizeMode?
 
     /// Root node keeps its absolute path; others derive it from the parent chain.
     private var rootPath: String?

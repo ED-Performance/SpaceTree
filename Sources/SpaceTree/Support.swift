@@ -58,7 +58,7 @@ extension Category {
     /// Category holding the most bytes below a folder (cached on the node).
     static func dominant(_ n: Node) -> Category {
         guard n.isDirectory, !n.isPackage else { return of(n) }
-        if let c = n.dominantCache { return c }
+        if let c = n.dominantCache, n.dominantCacheMode == Node.mode { return c }   // sizes differ per mode
         var bytes: [Category: Int64] = [:]
         var budget = 20_000   // children are size-sorted, so the sample covers most bytes
         n.walk(isCacheName(n.name) || isCacheDir(n.parent)) { c, cache in
@@ -70,6 +70,7 @@ extension Category {
         }
         let c = bytes.max { $0.value < $1.value }?.key ?? .other
         n.dominantCache = c
+        n.dominantCacheMode = Node.mode
         return c
     }
 }
