@@ -526,7 +526,10 @@ final class AppModel {
         root.dirCount += child.dirCount + 1
         if child.modified > root.modified { root.modified = child.modified }
         needsRefresh = true      // sort + redraw coalesced in tick() (10 Hz)
-        if let p = pendingFocus, let n = root.find(path: mapped(p)) { pendingFocus = nil; navigate(to: n) }
+        if let p = pendingFocus, let n = root.find(path: mapped(p)) {
+            pendingFocus = nil
+            if n !== focus { navigate(to: n) }
+        }
     }
 
     private func tick() {
