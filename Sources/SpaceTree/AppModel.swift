@@ -163,20 +163,33 @@ final class AppModel {
     }
 
     /// Never rescans on its own: shows the current tree, else a cached result, else scans once.
+    /// File-system lookups (realpath, cache index, existence) can stall on slow or network
+    /// volumes, so they run off the main thread; the result is dropped if a newer request won.
     func show(path rawPath: String, name: String, volume: VolumeInfo?) {
-        let path = Self.realPath(rawPath)
-        if let n = root?.find(path: mapped(path)) {
-            navigate(to: n)
-            return
+        showRequest += 1
+        let req = showRequest, gen = generation
+        let useCache = ScanCache.isEnabled
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let path = Self.realPath(rawPath)
+            var cached: ScanCache.Meta?
+            if useCache, let meta = ScanCache.meta(covering: path),
+               FileManager.default.fileExists(atPath: meta.path),
+               meta.volumeUUID == nil || meta.volumeUUID == ScanCache.volumeUUID(of: meta.path) {   // same disk, not just same name
+                cached = meta
+            }
+            DispatchQueue.main.async {
+                guard let self, self.showRequest == req, self.generation == gen else { return }
+                if let n = self.root?.find(path: self.mapped(path)) {
+                    self.navigate(to: n)
+                } else if let cached {
+                    self.loadCached(cached, focusPath: path, volume: volume)
+                } else {
+                    self.scan(path: path, name: name, volume: volume)
+                }
+            }
         }
-        if ScanCache.isEnabled, let meta = ScanCache.meta(covering: path),
-           FileManager.default.fileExists(atPath: meta.path),
-           meta.volumeUUID == nil || meta.volumeUUID == ScanCache.volumeUUID(of: meta.path) {   // same disk, not just same name
-            loadCached(meta, focusPath: path, volume: volume)
-            return
-        }
-        scan(path: path, name: name, volume: volume)
     }
+    private var showRequest = 0
 
     nonisolated static func realPath(_ p: String) -> String {
         guard let r = realpath(p, nil) else { return p }
@@ -225,10 +238,18 @@ final class AppModel {
     /// On launch: reopen the last result instantly (no scan).
     func restoreLast() {
         guard ScanCache.isEnabled, root == nil, !isScanning,
-              let p = UserDefaults.standard.string(forKey: "lastRoot"),
-              let meta = ScanCache.allMetas().first(where: { $0.path == p }),
-              FileManager.default.fileExists(atPath: meta.path) else { return }
-        loadCached(meta, focusPath: nil, volume: nil)
+              let p = UserDefaults.standard.string(forKey: "lastRoot") else { return }
+        let gen = generation, req = showRequest
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let meta = ScanCache.allMetas().first(where: { $0.path == p }),
+                  FileManager.default.fileExists(atPath: meta.path) else { return }
+            DispatchQueue.main.async {
+                // Anything the user opened meanwhile wins over the restored result.
+                guard let self, self.generation == gen, self.showRequest == req,
+                      self.root == nil, !self.isScanning else { return }
+                self.loadCached(meta, focusPath: nil, volume: nil)
+            }
+        }
     }
 
     /// Hands a small summary of the current analysis to the widget and asks it to redraw.
