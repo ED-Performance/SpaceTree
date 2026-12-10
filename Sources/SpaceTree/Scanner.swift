@@ -80,7 +80,8 @@ final class Scanner: @unchecked Sendable {
         let root = Node(name: displayName, parent: nil, isDirectory: true, rootPath: path)
         var st = stat()
         guard lstat(path, &st) == 0 else {
-            if errno == EACCES || errno == EPERM { root.accessDenied = true }
+            // An unreadable root must never count as a complete (empty) analysis.
+            if errno == EACCES || errno == EPERM { root.accessDenied = true } else { failures.add(1, ordering: .relaxed) }
             return (root, [])
         }
         allowedDevs = [st.st_dev]
@@ -97,6 +98,7 @@ final class Scanner: @unchecked Sendable {
         let fd = Scanner.openDirectory(path)
         if fd < 0 {
             if errno == EACCES || errno == EPERM { root.accessDenied = true; denied.add(1, ordering: .relaxed) }
+            else { failures.add(1, ordering: .relaxed) }   // gone, not a folder, I/O error: incomplete
         } else {
             subdirs = listDirectory(root, fd: fd, dev: st.st_dev, path: path, depth: 0, attachDirs: false, buf: buf)
             close(fd)

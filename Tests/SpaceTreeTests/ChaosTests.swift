@@ -103,6 +103,42 @@ import Testing
         for (child, p) in subdirs { s.scanSubtree(child, path: p); root.children.append(child) }
         #expect(s.denied.load(ordering: .relaxed) == 0)   // vanished folders are not "no access"
     }
+
+    @Test func unopenableRootIsAFailureNotAnEmptyResult() throws {
+        let base = try tempDir(); defer { cleanup(base) }
+        let file = base.appendingPathComponent("plain.bin")
+        try Data(count: 100).write(to: file)
+        for path in [file.path, base.appendingPathComponent("missing").path] {
+            let s = SpaceTree.Scanner()
+            let (_, subdirs) = s.begin(path: path, displayName: "t", options: .init())
+            #expect(subdirs.isEmpty)
+            #expect(s.failures.load(ordering: .relaxed) > 0, "\(path) must make the result incomplete")
+        }
+    }
+
+    @Test func discardedTreeIsFreedOnlyAfterQueuedSaves() throws {
+        let base = try tempDir(); defer { cleanup(base) }
+        for i in 0..<20 {
+            let d = base.appendingPathComponent("d\(i)")
+            try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+            try Data(count: 100).write(to: d.appendingPathComponent("f"))
+        }
+        let (root, _) = scan(base.path)
+        final class Box: @unchecked Sendable { var raw: [UInt8] = [] }
+        let box = Box()
+        // A save queued before the tree is replaced must still see the whole tree.
+        AppModel.ioQueue.async {
+            Thread.sleep(forTimeInterval: 0.05)
+            box.raw = Node.treeLock.withLock { ScanCache.serialize(root) }
+        }
+        AppModel.discard(root)
+        AppModel.ioQueue.sync {}
+        let meta = ScanCache.Meta(path: base.path, name: "t", date: Date(), volumeURL: nil,
+                                  files: 20, bytes: 0, denied: 0, duration: 0)
+        let back = try #require(ScanCache.parse(Data(box.raw), meta: meta))
+        #expect(back.fileCount == 20)
+        #expect(root.children.isEmpty)
+    }
 }
 
 private extension Node {
