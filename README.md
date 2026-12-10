@@ -96,6 +96,7 @@ SpaceTree reads file names, sizes and dates – never file contents – and send
 - Not notarized (no paid Apple Developer ID): the first launch needs **Open Anyway** (see above).
 - Releases are signed with a stable self-signed certificate, so Full Disk Access should survive updates. If macOS ever asks again after an update, toggle SpaceTree off and on in Full Disk Access.
 - Totals of APFS clones are counted per copy, so a scan can exceed the space actually used.
+- On exFAT and FAT disks, ⌘Z may refuse to restore an empty file from the Trash (these file systems give empty files no stable file ID). Put it back from the Trash in Finder.
 - Network volumes are scanned like local ones and can be slow.
 
 ## Contributing
