@@ -140,6 +140,16 @@ import Testing
         #expect(root.children.isEmpty)
     }
 
+    /// A boot volume scan never walks into /Volumes (other disks), even when crossing volumes.
+    @Test func bootScanExcludesVolumesWhenCrossingVolumes() {
+        let s = SpaceTree.Scanner()
+        let (root, subdirs) = s.begin(path: "/", displayName: "t", options: .init(crossVolumes: true))
+        let names = Set(subdirs.map { $0.1 } + root.children.map(\.path))
+        #expect(!names.contains("/System/Volumes/Data/Volumes"))
+        #expect(!names.contains("/Volumes"))
+        #expect(!subdirs.isEmpty)
+    }
+
     /// Huge sparse files must not overflow a folder's total (Int64 overflow traps).
     @Test func hugeSparseFilesDontOverflowTotals() throws {
         let base = try tempDir(); defer { cleanup(base) }

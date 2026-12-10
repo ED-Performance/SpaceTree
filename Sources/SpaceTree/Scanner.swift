@@ -88,6 +88,9 @@ final class Scanner: @unchecked Sendable {
         // Firmlinks: from "/" the Data volume would be counted twice.
         excluded = ["/System/Volumes", "/Volumes", "/dev"]
         if path.hasPrefix("/Volumes/") || path == "/Volumes" { excluded.remove("/Volumes") }
+        // The boot volume is scanned as its Data volume, where /Volumes (every mounted disk) lives
+        // as /System/Volumes/Data/Volumes: exclude it there too, even with "Include Other Volumes".
+        if path == "/System/Volumes/Data" { excluded.insert(path + "/Volumes") }
         root.allocated = Int64(st.st_blocks) * 512
         root.logical = Int64(st.st_size)
         root.modified = Date(timespec: st.st_mtimespec)
