@@ -115,6 +115,17 @@ import Testing
                                    files: 0, bytes: 0, denied: 0, duration: 0)
         #expect(ScanCache.meta(covering: "/Volumes/Stick/Photos", in: [boot, stick])?.path == stick.path)
     }
+
+    @Test func newerParentScanWinsOverOlderExactScan() {
+        let old = ScanCache.Meta(path: "/Users/me/Downloads", name: "Downloads", date: Date(timeIntervalSinceNow: -3600),
+                                 volumeURL: nil, files: 0, bytes: 0, denied: 0, duration: 0)
+        let home = ScanCache.Meta(path: "/Users/me", name: "me", date: Date(), volumeURL: nil,
+                                  files: 0, bytes: 0, denied: 0, duration: 0)
+        #expect(ScanCache.meta(covering: "/Users/me/Downloads", in: [old, home])?.path == home.path)
+        let fresh = ScanCache.Meta(path: old.path, name: old.name, date: Date(timeIntervalSinceNow: 60), volumeURL: nil,
+                                   files: 0, bytes: 0, denied: 0, duration: 0)
+        #expect(ScanCache.meta(covering: "/Users/me/Downloads", in: [fresh, home])?.path == fresh.path)
+    }
 }
 
 @Suite struct ScannerTests {
