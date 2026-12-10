@@ -194,6 +194,7 @@ final class AppModel {
             }
             DispatchQueue.main.async {
                 guard let self, self.showRequest == req, self.generation == gen else { return }
+                self.pendingFocus = nil          // an earlier pick inside the scan is superseded
                 if let n = self.root?.find(path: self.mapped(path)) {
                     self.navigate(to: n)
                 } else if self.isScanning, self.isInScan(path) {
@@ -593,7 +594,9 @@ final class AppModel {
 
     // MARK: Navigation
 
+    /// Every navigation supersedes a pending pick inside the running scan.
     func navigate(to n: Node) {
+        pendingFocus = nil
         if n.isDirectory { DrillDownTip().invalidate(reason: .actionPerformed) }
         let target = n.isDirectory ? n : (n.parent ?? n)
         guard target !== focus else { selection = [n]; return }
@@ -604,11 +607,13 @@ final class AppModel {
     }
     func goBack() {
         guard let b = back.popLast() else { return }
+        pendingFocus = nil
         if let f = focus { forward.append(f) }
         focus = b; selection = []
     }
     func goForward() {
         guard let f = forward.popLast() else { return }
+        pendingFocus = nil
         if let c = focus { back.append(c) }
         focus = f; selection = []
     }
