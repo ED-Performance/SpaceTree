@@ -225,7 +225,7 @@ final class AppModel {
                 }
                 self.resultFromCache = true
                 self.resultIsComplete = true
-                if let old = self.root { DispatchQueue.global(qos: .utility).async { Node.releaseIteratively(old) } }
+                if let old = self.root { Self.discard(old) }
                 self.refreshVolumes()
                 self.rootVolume = volume ?? self.volumes.first { $0.scanPath == meta.path }
                 self.resetCollector(forRoot: meta.path)
@@ -264,6 +264,12 @@ final class AppModel {
     /// Hands a small summary of the current analysis to the widget and asks it to redraw.
     /// All cache/widget file writes run here, one after another; an older request never lands last.
     nonisolated static let ioQueue = DispatchQueue(label: "app.spacetree.io", qos: .utility)
+
+    /// Frees a tree that is no longer shown. Queued saves and exports may still read it, and view
+    /// walkers may still hold it: free it on the serial ioQueue (after those saves) under treeLock.
+    nonisolated static func discard(_ old: Node) {
+        ioQueue.async { Node.treeLock.withLock { Node.releaseIteratively(old) } }
+    }
     private var widgetRequest = 0
     private var cacheRequest = 0
 
@@ -362,7 +368,7 @@ final class AppModel {
         resultIsComplete = false
         resultFromCache = false
         scanningPath = path
-        if let old = root { DispatchQueue.global(qos: .utility).async { Node.releaseIteratively(old) } }  // free big trees off-main
+        if let old = root { Self.discard(old) }  // free big trees off-main, after pending saves of it
         refreshVolumes()
         let s = Scanner()
         scanner = s
