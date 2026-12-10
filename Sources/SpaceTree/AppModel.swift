@@ -137,8 +137,13 @@ final class AppModel {
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--mode"), i + 1 < args.count, let m = ViewMode(rawValue: args[i + 1]) { mode = m }
         if let i = args.firstIndex(of: "--scan"), i + 1 < args.count {
-            let p = (args[i + 1] as NSString).expandingTildeInPath
+            let raw = args[i + 1]
             DispatchQueue.main.async { [weak self] in
+                guard let p = Self.scanArgument(raw, cwd: FileManager.default.currentDirectoryPath) else {
+                    let name = (raw as NSString).lastPathComponent
+                    self?.trashError = String(localized: "“\(name)” isn’t available any more. It may have been ejected, moved or renamed.")
+                    return
+                }
                 self?.scan(path: p, name: FileManager.default.displayName(atPath: p), volume: nil)
             }
         } else {
@@ -231,6 +236,16 @@ final class AppModel {
         let onOtherDisk = { (q: String) in q == "/Volumes" || q.hasPrefix("/Volumes/") }
         if onOtherDisk(path) && !onOtherDisk(base) { return false }
         return p == base || p.hasPrefix(base == "/" ? "/" : base + "/")
+    }
+
+    /// `--scan <path>`: a relative path is taken from the working directory; only folders qualify.
+    nonisolated static func scanArgument(_ raw: String, cwd: String) -> String? {
+        var p = (raw as NSString).expandingTildeInPath
+        if !p.hasPrefix("/") { p = (cwd as NSString).appendingPathComponent(p) }
+        p = (p as NSString).standardizingPath
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: p, isDirectory: &isDir), isDir.boolValue else { return nil }
+        return p
     }
 
     nonisolated static func realPath(_ p: String) -> String {

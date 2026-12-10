@@ -165,4 +165,17 @@ import Testing
         #expect(formatBytes(.max, binary: true).hasSuffix(" EiB"))
         #expect(!formatBytes(5_000_000_000, binary: false).contains("iB"))
     }
+
+    @Test func scanArgumentResolvesRelativeFolders() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("spacetree-arg-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: base.appendingPathComponent("sub"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        try Data([1]).write(to: base.appendingPathComponent("file"))
+        let cwd = base.path
+        #expect(AppModel.scanArgument("sub", cwd: cwd) == base.appendingPathComponent("sub").path)
+        #expect(AppModel.scanArgument("./sub/../sub", cwd: cwd) == base.appendingPathComponent("sub").path)
+        #expect(AppModel.scanArgument(base.path, cwd: "/") == base.path)
+        #expect(AppModel.scanArgument("file", cwd: cwd) == nil)
+        #expect(AppModel.scanArgument("missing", cwd: cwd) == nil)
+    }
 }
