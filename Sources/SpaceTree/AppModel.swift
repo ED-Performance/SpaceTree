@@ -309,6 +309,7 @@ final class AppModel {
                                 category: Category.of($0).rawValue)
         }
         Self.ioQueue.async { [weak self] in
+            guard ScanCache.isEnabled else { return }         // turned off while this was queued
             // Checked again once the lock is ours: trash/undo may have queued a newer export meanwhile.
             let isStale = { self.map { $0.widgetLatest.load(ordering: .relaxed) != req } ?? false }
             guard !isStale(), let stats = Node.treeLock.withLock({ isStale() ? nil : AppModel.typeStatsLocked(in: root) })
@@ -338,12 +339,50 @@ final class AppModel {
         let req = cacheRequest, key = root.path
         cacheLatest.withLock { $0[key] = req }
         Self.ioQueue.async { [weak self] in
+            guard ScanCache.isEnabled else { return }         // turned off while this was queued
             let isStale = { self.map { $0.cacheLatest.withLock({ $0[key] }) != req } ?? false }
             // A newer save of this path is queued (checked again once the lock is ours).
             guard !isStale(), let raw = Node.treeLock.withLock({ isStale() ? nil : ScanCache.serialize(root) })
             else { return }
             ScanCache.write(raw, meta: meta)
             DispatchQueue.main.async { [weak self] in self?.refreshRecents() }
+        }
+    }
+
+    /// Deletes the widget's copy of the analysis and, unless `widgetOnly`, all saved analyses.
+    /// Runs on ioQueue behind any queued write, which is superseded first so it can't re-create them.
+    func clearSavedData(widgetOnly: Bool = false, done: (@MainActor (Int64) -> Void)? = nil) {
+        pendingSave?.cancel(); pendingSave = nil
+        widgetLatest.add(1, ordering: .relaxed)
+        if !widgetOnly { cacheLatest.withLock { $0.removeAll() } }
+        Self.ioQueue.async { [weak self] in
+            if !widgetOnly { ScanCache.clear() }
+            try? FileManager.default.removeItem(at: WidgetSnapshot.fileURL)
+            WidgetCenter.shared.reloadAllTimelines()
+            let size = ScanCache.totalSize
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self?.refreshRecents()
+                    done?(size)
+                }
+            }
+        }
+    }
+
+    /// Writes the widget preset behind any queued export. With "Save Analyses" off, the file
+    /// carries no analysis (top items, types), only the preset and the startup disk.
+    nonisolated static func writeWidgetPreset(_ p: WidgetPreset, binaryUnits: Bool, done: @escaping @MainActor () -> Void) {
+        ioQueue.async {
+            var s = WidgetSnapshot.load() ?? WidgetSnapshot()
+            s.preset = p
+            s.binaryUnits = s.binaryUnits ?? binaryUnits
+            if !ScanCache.isEnabled {
+                s.analysisName = nil; s.analysisDate = nil; s.analysisBytes = 0
+                s.top = []; s.types = []
+            }
+            s.save()
+            WidgetCenter.shared.reloadAllTimelines()
+            DispatchQueue.main.async { MainActor.assumeIsolated { done() } }
         }
     }
 

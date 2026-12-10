@@ -20,7 +20,7 @@ struct GeneralSettings: View {
     @AppStorage("crossVolumes") private var crossVolumes = false
     @AppStorage("confirmTrash") private var confirmTrash = false
     @AppStorage("cacheScans") private var cacheScans = true
-    @State private var cacheSize = ScanCache.totalSize
+    @State private var cacheSize: Int64 = 0
 
     var body: some View {
         Form {
@@ -41,12 +41,8 @@ struct GeneralSettings: View {
                     HStack {
                         Text(Fmt.bytes(cacheSize)).monospacedDigit().foregroundStyle(.secondary)
                         Button("Clear") {
-                            ScanCache.clear()
                             // The widget's copy (top folders of the last analysis) goes too.
-                            try? FileManager.default.removeItem(at: WidgetSnapshot.fileURL)
-                            WidgetCenter.shared.reloadAllTimelines()
-                            cacheSize = ScanCache.totalSize
-                            model.refreshRecents()
+                            model.clearSavedData { cacheSize = $0 }
                         }
                             .disabled(cacheSize == 0)
                     }
@@ -66,6 +62,11 @@ struct GeneralSettings: View {
         .formStyle(.grouped)
         .onChange(of: sizeMode) { model.applySettings() }
         .onChange(of: units) { model.applySettings() }
+        // Saving off: the widget's copy of the analysis is a saved analysis too.
+        .onChange(of: cacheScans) { _, on in if !on { model.clearSavedData(widgetOnly: true) } }
+        .task(id: model.recents.map(\.date)) {
+            cacheSize = await Task.detached(priority: .utility) { ScanCache.totalSize }.value
+        }
     }
 }
 
@@ -111,11 +112,7 @@ struct WidgetSettings: View {
             .padding(20)
         }
         .onChange(of: preset) { _, p in
-            var s = WidgetSnapshot.load() ?? WidgetSnapshot()
-            s.preset = p
-            s.save()
-            WidgetCenter.shared.reloadAllTimelines()
-            snap = Self.currentSnapshot()
+            AppModel.writeWidgetPreset(p, binaryUnits: Fmt.units == .binary) { snap = Self.currentSnapshot() }
         }
     }
 
