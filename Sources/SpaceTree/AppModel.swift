@@ -196,6 +196,7 @@ final class AppModel {
                 guard let self, self.showRequest == req, self.generation == gen else { return }
                 self.pendingFocus = nil          // an earlier pick inside the scan is superseded
                 if let n = self.root?.find(path: self.mapped(path)) {
+                    self.cancelCacheLoad()
                     self.navigate(to: n)
                 } else if self.isScanning, self.isInScan(path) {
                     self.pendingFocus = path     // not attached yet: go there once its subtree arrives
@@ -261,6 +262,7 @@ final class AppModel {
                     self.scan(path: p, name: FileManager.default.displayName(atPath: p), volume: volume)
                     return
                 }
+                self.flushPendingSave()   // trash/undo in the old tree while this loaded: save it first
                 self.resultFromCache = true
                 self.resultIsComplete = true
                 if let old = self.root { Self.discard(old) }
@@ -280,6 +282,13 @@ final class AppModel {
                 self.version += 1
             }
         }
+    }
+
+    /// The user acted in the tree still shown while a cache load ran: that load must not replace it.
+    private func cancelCacheLoad() {
+        guard isLoadingCache else { return }
+        generation += 1          // the load's result is discarded when it arrives
+        isLoadingCache = false
     }
 
     /// On launch: reopen the last result instantly (no scan).
@@ -458,7 +467,7 @@ final class AppModel {
     /// table) is opened in place instead of rescanned, which would drop the analysis, undo and collector.
     func openDropped(_ path: String) {
         let real = Self.realPath(path)
-        if let n = root?.find(path: mapped(real)), n.isDirectory { navigate(to: n); return }
+        if let n = root?.find(path: mapped(real)), n.isDirectory { cancelCacheLoad(); navigate(to: n); return }
         if isScanning, isInScan(real) { pendingFocus = real; return }   // as in show(): keep the scan running
         openCustom(path)
     }
