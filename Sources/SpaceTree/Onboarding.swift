@@ -199,7 +199,7 @@ struct OnboardingView: View {
         onboarded = true
         page = 0
         dismiss()
-        if let item { model.sidebarSelection = item }
+        if let item { model.select(item) }
     }
 }
 

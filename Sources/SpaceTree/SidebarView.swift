@@ -42,12 +42,16 @@ struct SidebarView: View {
         }
         .listStyle(.sidebar)
         .onChange(of: model.sidebarSelection) { _, new in
-            // AppKit selects the first row when the list first gets focus. Only selections that
-            // come from a click or a key press are user choices.
             guard let new else { return }
+            // Code that selects a row opens it itself and sets this flag.
             if model.suppressSidebarOpen { model.suppressSidebarOpen = false; return }
-            guard let e = NSApp.currentEvent,
-                  [.leftMouseDown, .leftMouseUp, .keyDown].contains(e.type) else {
+            // AppKit selects the first row on its own when the list first gets focus (no click or
+            // key press). That must not start a scan. VoiceOver and Switch Control select without
+            // such events, so with an assistive technology running every change counts.
+            let ws = NSWorkspace.shared
+            let assistive = ws.isVoiceOverEnabled || ws.isSwitchControlEnabled
+            let userEvent = NSApp.currentEvent.map { [.leftMouseDown, .leftMouseUp, .keyDown].contains($0.type) } ?? false
+            guard userEvent || assistive else {
                 if model.root == nil { model.sidebarSelection = nil }
                 return
             }

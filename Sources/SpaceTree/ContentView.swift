@@ -184,7 +184,7 @@ struct EmptyStateView: View {
             HStack {
                 if let v = model.volumes.first(where: \.isRoot) ?? model.volumes.first {
                     Button("Analyze \(v.name)") {
-                        model.sidebarSelection = .volume(v)
+                        model.select(.volume(v))
                     }
                     .buttonStyle(.glassProminent)
                     .controlSize(.large)

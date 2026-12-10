@@ -54,7 +54,7 @@ final class AppModel {
     var resultIsComplete = false
     /// Bumped by every scan and cache load; late async results of an older request are dropped.
     private var generation = 0
-    /// Set by ⌘O / drop so the sidebar's own selection handler doesn't open the same place again.
+    /// Set whenever code (not the user) changes `sidebarSelection`, so the sidebar's change handler doesn't open it again.
     var suppressSidebarOpen = false
     /// Extra sentence for the trash confirmation (why we ask).
     var pendingTrashNote: String?
@@ -325,9 +325,16 @@ final class AppModel {
         if p.runModal() == .OK, let u = p.url { openCustom(u.path) }
     }
 
+    /// Selects a sidebar row from code and opens it. The flag tells the sidebar's change handler
+    /// that this selection is already handled (only set when the value really changes, else it
+    /// would swallow the next user selection).
+    func select(_ item: SidebarItem, open shouldOpen: Bool = true) {
+        if sidebarSelection != item { suppressSidebarOpen = true; sidebarSelection = item }
+        if shouldOpen { open(item) }
+    }
+
     func openCustom(_ path: String) {
-        suppressSidebarOpen = true
-        sidebarSelection = .custom(path)
+        select(.custom(path), open: false)
         scan(path: path, name: FileManager.default.displayName(atPath: path), volume: nil)
     }
 

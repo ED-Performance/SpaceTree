@@ -14,6 +14,21 @@ struct TreemapView: View {
             Canvas { ctx, size in
                 for c in cells { draw(c, in: &ctx) }
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(Text("Treemap"))
+            .accessibilityValue(Text(verbatim: "\(focus.name), \(Fmt.bytes(focus.displaySize))"))
+            .accessibilityChildren {
+                // One element per top-level cell (the canvas itself has none).
+                ZStack(alignment: .topLeading) {
+                    ForEach(Array(cells.enumerated()).filter { $0.element.depth == 0 }, id: \.offset) { _, c in
+                        Rectangle()
+                            .frame(width: c.rect.width, height: c.rect.height)
+                            .offset(x: c.rect.minX, y: c.rect.minY)
+                            .accessibilityLabel(Text(verbatim: c.node.name))
+                            .accessibilityValue(Text(verbatim: Fmt.bytes(c.node.displaySize)))
+                    }
+                }
+            }
             .onAppear { relayout(g.size) }
             .onChange(of: g.size) { _, s in relayout(s, debounce: true) }
             .onChange(of: model.version) { relayout(g.size) }
