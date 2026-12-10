@@ -47,6 +47,19 @@ struct SpaceWidgetView: View {
     }
 
     @ViewBuilder private var types: some View {
+        if snap.types.isEmpty {
+            // Nothing analysed (or saving off): a hint instead of an empty "Zero kB" donut.
+            VStack(alignment: .leading, spacing: 8) {
+                WidgetHeader(symbol: "chart.pie", title: String(localized: "File Types"))
+                emptyHint
+                Spacer(minLength: 0)
+            }
+        } else {
+            typesChart
+        }
+    }
+
+    @ViewBuilder private var typesChart: some View {
         switch size {
         case .small:
             VStack(spacing: 6) {
@@ -97,6 +110,11 @@ struct SpaceWidgetView: View {
 
     // MARK: Building blocks
 
+    private var emptyHint: some View {
+        Text("Open SpaceTree and analyze a disk to see what takes up space.")
+            .font(.caption).foregroundStyle(.secondary)
+    }
+
     private var smallRing: some View {
         VStack(spacing: 8) {
             UsageRing(snap: snap, diameter: 104)
@@ -125,8 +143,7 @@ struct SpaceWidgetView: View {
                 .font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
         }
         if snap.top.isEmpty {
-            Text("Open SpaceTree and analyze a disk to see what takes up space.")
-                .font(.caption).foregroundStyle(.secondary)
+            emptyHint
         } else {
             let items = Array(snap.top.prefix(count))
             let maxBytes = Double(max(items.first?.bytes ?? 1, 1))
