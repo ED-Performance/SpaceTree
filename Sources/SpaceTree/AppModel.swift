@@ -214,7 +214,9 @@ final class AppModel {
                     self.navigate(to: n)
                 } else if self.isScanning, self.isInScan(path) {
                     self.pendingFocus = path     // not attached yet: go there once its subtree arrives
-                } else if let cached {
+                } else if let cached, !(cached.path == self.root?.path && self.resultIsComplete) {
+                    // (The saved analysis of the tree shown now, maybe with its save still queued,
+                    // can't contain the folder either: scan it instead of reloading it from disk.)
                     self.loadCached(cached, focusPath: path, volume: volume)
                 } else {
                     self.scan(path: path, name: name, volume: volume)
