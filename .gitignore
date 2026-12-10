@@ -4,3 +4,10 @@ build/
 *.zip
 .DS_Store
 .swiftpm/
+
+# Signing material must never be committed
+*.enc
+*.p12
+*.cer
+*.keychain-db
+keychain-password
