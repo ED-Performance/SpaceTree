@@ -259,7 +259,8 @@ final class AppModel {
     private var cacheRequest = 0
 
     func exportWidget() {
-        guard let root, !isScanning, resultIsComplete else { return }
+        // widget.json lists the top folders: with "Save Analyses" off, nothing is written to disk.
+        guard ScanCache.isEnabled, let root, !isScanning, resultIsComplete else { return }
         widgetRequest += 1
         let req = widgetRequest
         let binary = Fmt.units == .binary

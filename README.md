@@ -89,7 +89,7 @@ Apps you build yourself are not quarantined, so there is no Gatekeeper prompt.
 
 ## Privacy
 
-SpaceTree reads file names, sizes and dates – never file contents – and sends nothing anywhere. Finished scans are stored unencrypted in `~/Library/Caches/app.spacetree.mac/scans` so they open instantly; you can clear them in Settings → General. Nothing is deleted unless you move it to the Trash yourself.
+SpaceTree reads file names, sizes and dates – never file contents – and sends nothing anywhere. Finished scans are stored unencrypted in `~/Library/Caches/app.spacetree.mac/scans` so they open instantly. That cache contains the names, sizes and dates of every scanned file and folder, and other processes running as your user can read it. The widget's summary, `~/Library/Application Support/SpaceTree/widget.json`, holds the names and sizes of the largest top-level folders of the last analysis. **Settings → General → Clear** deletes both; with **Save Analyses** turned off, neither is written. Nothing is deleted unless you move it to the Trash yourself.
 
 ## Known limitations
 
