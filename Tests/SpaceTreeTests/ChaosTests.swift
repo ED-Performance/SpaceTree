@@ -247,4 +247,33 @@ private extension Node {
         done.wait()
         #expect(ok)
     }
+
+    /// A damaged cache of a deep tree is rejected on a background thread without a recursive free.
+    @Test func damagedDeepCacheIsRejectedWithoutCrashing() {
+        var ok = false
+        let done = DispatchSemaphore(value: 0)
+        let t = Thread {
+            let root = Node(name: "r", parent: nil, isDirectory: true, rootPath: "/tmp/r")
+            var cur = root
+            for i in 0..<20_000 {
+                let c = Node(name: "d\(i)", parent: cur, isDirectory: true)
+                cur.children = [c]; cur = c
+            }
+            let raw = ScanCache.serialize(root)
+            Node.releaseIteratively(root)
+            let meta = ScanCache.Meta(path: "/tmp/r", name: "r", date: Date(), volumeURL: nil,
+                                      files: 0, bytes: 0, denied: 0, duration: 0)
+            var bad = raw
+            bad[bad.count - 40] = 0xFF          // a child count claims more than is left: parse stops deep inside
+            let truncated = ScanCache.parse(Data(raw.dropLast(3)), meta: meta)
+            let trailing = ScanCache.parse(Data(raw + [0]), meta: meta)
+            let corrupt = ScanCache.parse(Data(bad), meta: meta)
+            ok = truncated == nil && trailing == nil && corrupt == nil
+            done.signal()
+        }
+        t.stackSize = 512 * 1024
+        t.start()
+        done.wait()
+        #expect(ok)
+    }
 }

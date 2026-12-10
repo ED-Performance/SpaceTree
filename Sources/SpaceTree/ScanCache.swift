@@ -233,11 +233,15 @@ enum ScanCache {
                 }
                 left -= 1
                 stack.append((n, left))
-                guard let (c, cc) = readNode(parent: n) else { return nil }
+                guard let (c, cc) = readNode(parent: n) else {
+                    Node.releaseIteratively(root)   // a damaged deep cache must not free recursively
+                    return nil
+                }
                 n.children.append(c)
                 stack.append((c, cc))
             }
-            return ok && i == buf.count ? root : nil
+            guard ok && i == buf.count else { Node.releaseIteratively(root); return nil }
+            return root
         }
     }
 }
