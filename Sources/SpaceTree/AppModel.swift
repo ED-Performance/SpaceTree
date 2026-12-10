@@ -119,7 +119,11 @@ final class AppModel {
     /// Node shown in the inspector: selection, else current folder.
     var inspected: Node? { selectedNode ?? focus }
 
+    /// The app's model, for the app delegate (quit handling).
+    static weak var current: AppModel?
+
     init() {
+        Self.current = self
         Scanner.disableDatalessMaterialization()
         Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.clock = Date() }
