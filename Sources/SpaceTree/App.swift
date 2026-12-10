@@ -13,10 +13,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
     /// Quitting right after a trash/undo must not lose its cache and widget update: queue the
     /// debounced save, then quit once the io queue has written everything queued before (never
-    /// waiting for it on main).
+    /// waiting for it on main). A write stuck on a stalled volume must not block quitting: after
+    /// 5 seconds quit anyway.
+    @MainActor private var terminateReplied = false
+    @MainActor private func replyTerminate() {
+        guard !terminateReplied else { return }
+        terminateReplied = true
+        NSApp.reply(toApplicationShouldTerminate: true)
+    }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         AppModel.current?.flushPendingSave()
-        AppModel.ioQueue.async { DispatchQueue.main.async { NSApp.reply(toApplicationShouldTerminate: true) } }
+        terminateReplied = false
+        AppModel.ioQueue.async { DispatchQueue.main.async { MainActor.assumeIsolated { self.replyTerminate() } } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { MainActor.assumeIsolated { self.replyTerminate() } }
         return .terminateLater
     }
 }
