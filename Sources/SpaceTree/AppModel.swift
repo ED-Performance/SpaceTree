@@ -343,8 +343,7 @@ final class AppModel {
         guard ScanCache.isEnabled, let root, !isScanning, resultIsComplete else { return }
         let meta = ScanCache.Meta(path: root.path, name: root.name, date: resultDate ?? Date(),
                                   volumeURL: rootVolume?.url.path, files: root.fileCount, bytes: root.allocated,
-                                  denied: deniedCount, duration: scanDuration, hadFullDiskAccess: scanHadFullDiskAccess,
-                                  volumeUUID: ScanCache.volumeUUID(of: root.path))
+                                  denied: deniedCount, duration: scanDuration, hadFullDiskAccess: scanHadFullDiskAccess)
         cacheRequest += 1
         let req = cacheRequest, key = root.path
         cacheLatest.withLock { $0[key] = req }
@@ -354,7 +353,9 @@ final class AppModel {
             // A newer save of this path is queued (checked again once the lock is ours).
             guard !isStale(), let raw = Node.treeLock.withLock({ isStale() ? nil : ScanCache.serialize(root) })
             else { return }
-            ScanCache.write(raw, meta: meta)
+            var m = meta
+            m.volumeUUID = ScanCache.volumeUUID(of: m.path)   // can stall on slow volumes: never on main
+            ScanCache.write(raw, meta: m)
             DispatchQueue.main.async { [weak self] in self?.refreshRecents() }
         }
     }
