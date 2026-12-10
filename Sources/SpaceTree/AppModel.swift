@@ -556,7 +556,7 @@ final class AppModel {
         let s = Scanner()
         scanner = s
         rootVolume = volume.flatMap { v in volumes.first { $0.url == v.url } } ?? volume
-        resetCollector(forRoot: path)
+        resetCollector(forRoot: Self.realPath(path))
         root = nil; focus = nil; back = []; forward = []; selection = []
         scannedFiles = 0; scannedBytes = 0; deniedCount = 0; currentPath = path
         resultDate = nil

@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [1.1.2] - 2026-12-10
 
+### Fixed (chaos loop rounds 1–5: Claude, Fable, Codex)
+- Switching location right after a scan or trash could save a hollowed-out analysis as complete (old tree freed while still being saved).
+- iCloud Drive, Dropbox/OneDrive folders, app containers, ~/.ssh and Photos libraries are protected from trashing.
+- Picking or dropping a folder inside a running scan no longer cancels it; the pick opens when its folder arrives.
+- An unreadable scan root no longer counts as a complete analysis; damaged deep caches no longer crash at launch.
+- "Include Other Volumes" no longer pulls every mounted disk and the Recovery partition into the boot-volume scan.
+- Huge sparse files can no longer overflow the totals and crash the app.
+- Cache and widget writes after trash/undo are debounced and finish before quitting (waits while saving makes progress).
+- Clear / "Save Analyses" off keep the widget's preset and units; the widget names the analysed folder.
+- Binary units show KiB/MiB/GiB; "Analysis Complete" is no longer announced for incomplete scans; --scan accepts relative folders.
+- Many smaller ordering fixes around cache loads, navigation, recents and volume refreshes.
+
 ### Fixed (final blind-spot pass: Claude, Fable, Codex)
 - Clicking a never-scanned external volume showed the boot-volume analysis instead of scanning it.
 - Cache format bumped (STC2): partial or hard-link-less caches from 1.1.1 are rescanned automatically.
