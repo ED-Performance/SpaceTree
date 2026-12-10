@@ -85,10 +85,18 @@ final class AppModel {
     var quickLookURL: URL?
 
     // Trash + undo
-    var lastTrashed: [(node: Node, parent: Node, trashURL: URL)] = []
+    /// `dev`/`ino` identify the item in the Trash, so undo never moves back something else.
+    typealias Trashed = (node: Node, parent: Node, trashURL: URL, dev: dev_t, ino: ino_t)
+    var lastTrashed: [Trashed] = []
     /// Ablage ("collector"): paths, so it survives rescans and cache reloads.
     var collected: [String] = [] { didSet { collectedSet = Set(collected) } }
     private(set) var collectedSet: Set<String> = []
+    /// Root the collected paths belong to; a different root starts with an empty collector.
+    private var collectedRoot: String?
+    private func resetCollector(forRoot path: String) {
+        if collectedRoot != path { collected = []; showShelfList = false }
+        collectedRoot = path
+    }
     var showShelfList = false
     var sortOrder = [KeyPathComparator(\Node.displaySize, order: .reverse)] {
         didSet { Node.sorter = ChildSorter(order: sortOrder); version += 1 }
@@ -220,6 +228,7 @@ final class AppModel {
                 if let old = self.root { DispatchQueue.global(qos: .utility).async { Node.releaseIteratively(old) } }
                 self.refreshVolumes()
                 self.rootVolume = volume ?? self.volumes.first { $0.scanPath == meta.path }
+                self.resetCollector(forRoot: meta.path)
                 self.root = node; self.focus = node
                 self.back = []; self.forward = []; self.selection = []; self.lastTrashed = []
                 self.scannedFiles = meta.files; self.scannedBytes = meta.bytes
@@ -358,6 +367,7 @@ final class AppModel {
         let s = Scanner()
         scanner = s
         rootVolume = volume.flatMap { v in volumes.first { $0.url == v.url } } ?? volume
+        resetCollector(forRoot: path)
         root = nil; focus = nil; back = []; forward = []; selection = []
         scannedFiles = 0; scannedBytes = 0; deniedCount = 0; currentPath = path
         resultDate = nil
@@ -589,7 +599,7 @@ final class AppModel {
             n.parent != nil && n.isDescendant(of: root) && n.path.hasPrefix("/")
                 && !(n.lineage.dropLast().contains { set.contains($0) })
         }
-        var batch: [(node: Node, parent: Node, trashURL: URL)] = []
+        var batch: [Trashed] = []
         var notUndoable: [String] = []
         defer {
             if !notUndoable.isEmpty {
@@ -618,7 +628,8 @@ final class AppModel {
                 if focus.map({ $0.isDescendant(of: n) || $0 === n }) ?? false { focus = parent }
                 back.removeAll { $0 === n || $0.isDescendant(of: n) }
                 forward.removeAll { $0 === n || $0.isDescendant(of: n) }
-                if let out { batch.append((n, parent, out as URL)) } else { notUndoable.append(n.name) }
+                // Moving to the Trash is a rename on the same volume: device and inode stay the same.
+                if let out { batch.append((n, parent, out as URL, st.st_dev, st.st_ino)) } else { notUndoable.append(n.name) }
                 collected.removeAll { $0 == n.path || $0.hasPrefix(n.path + "/") }
             } catch {
                 trashError = String(localized: "“\(n.name)” couldn’t be moved to the Trash: \(error.localizedDescription)")
@@ -636,9 +647,15 @@ final class AppModel {
         guard !lastTrashed.isEmpty else { return }
         Node.treeLock.lock(); defer { Node.treeLock.unlock() }
         var restored: Set<Node> = []
-        var failed: [(node: Node, parent: Node, trashURL: URL)] = []
+        var failed: [Trashed] = []
         for t in lastTrashed.reversed() {
             let dest = URL(fileURLWithPath: t.parent.path).appendingPathComponent(t.node.name)
+            // The item in the Trash must still be the one we put there (not replaced or swapped).
+            var st = stat()
+            guard lstat(t.trashURL.path, &st) == 0, st.st_dev == t.dev, st.st_ino == t.ino else {
+                trashError = String(localized: "“\(t.node.name)” wasn’t restored: The item in the Trash is no longer the one SpaceTree moved there.")
+                continue
+            }
             // Never overwrite: if something new took the name, leave the item in the Trash.
             if FileManager.default.fileExists(atPath: dest.path) {
                 trashError = String(localized: "“\(t.node.name)” stays in the Trash: Something with the same name is now in its original location.")

@@ -283,3 +283,4 @@
 "%@ · 1 item" = "%@ · 1 Objekt";
 "1 folder couldn’t be read" = "1 Ordner war nicht lesbar";
 "Files: %@, folders: %@" = "Dateien: %1$@, Ordner: %2$@";
+"“%@” wasn’t restored: The item in the Trash is no longer the one SpaceTree moved there." = "„%@“ wurde nicht wiederhergestellt: Im Papierkorb liegt nicht mehr das Objekt, das SpaceTree dorthin verschoben hat.";
